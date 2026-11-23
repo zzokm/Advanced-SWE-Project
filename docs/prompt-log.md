@@ -9,11 +9,11 @@
 6. Never paste passwords, real personal data or other teams' code.
 
 ## Progress (Phase 1)
-- Total entries: 0 / 5 minimum
+- Total entries: 1 / 5 minimum
 - Wrong-first-answer entries: 0 / 2 minimum
 
 ## Log
 
 | Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict |
 |---|---|---|---|---|---|---|
-| DD-MM-YYYY | Member name | Design | Tool, model | **Role:** ...<br>**Context:** ...<br>**Constraints:** ...<br>**Output:** ... | 2 lines max | Fixed (wrong first answer): the AI missed the held balance in the wallet class |
+| 2026-11-23 | Yehia Elzokm | DevOps | Antigravity, Gemini 3.8 Flash | I need you to create a pr template and an issue template in their appropriate paths, make sure the templates are clear and enforced. | Created structured GitHub issue templates (bug report, feature request, task with blank issues disabled) and a comprehensive PR template with validation checklists. | Accepted |
