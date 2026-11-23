@@ -1,0 +1,385 @@
+@startuml B2_Domain_Class_Diagram
+title PayLink - Domain Class Diagram (B2, Draft - DIP / Ports & Events)
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+' Design note:
+' - Intra-module domain relationships use associations.
+' - Cross-module communication uses ports/interfaces and domain events (DIP).
+' - Cross-module references prefer IDs/value objects over concrete class links.
+
+package "Shared Kernel" {
+  class Money <<value object>> {
+    +amount: Decimal
+    +currency: String = "EGP"
+  }
+
+  class DomainEvent <<abstraction>> {
+    +eventId: UUID
+    +occurredAt: DateTime
+    +correlationId: String
+  }
+}
+
+package "Accounts & Wallet" {
+  enum VerificationLevel {
+    BASIC
+    VERIFIED
+  }
+
+  enum LedgerEntryType {
+    TOP_UP
+    HOLD_CREATED
+    HOLD_RELEASED
+    HOLD_CAPTURED
+    PAYMENT_CHARGE
+    FEE_CHARGE
+    COMMISSION_CREDIT
+    REFUND_CREDIT
+    ADJUSTMENT
+  }
+
+  enum OwnerType {
+    CUSTOMER
+    AGENT
+    PAYLINK
+  }
+
+  enum HoldStatus {
+    ACTIVE
+    RELEASED
+    CAPTURED
+  }
+
+  class Customer {
+    +id: UUID
+    +name: String
+    +phone: String
+    +email: String
+    +verificationLevel: VerificationLevel
+    +isBlocked: boolean
+    +createdAt: DateTime
+  }
+
+  class Agent {
+    +id: UUID
+    +name: String
+    +terminalId: String
+    +isActive: boolean
+  }
+
+  class Wallet {
+    +id: UUID
+    +ownerId: UUID
+    +ownerType: OwnerType
+    +currency: String = "EGP"
+    +createdAt: DateTime
+    --
+    +availableBalance(): Decimal
+    +heldBalance(): Decimal
+    +totalBalance(): Decimal
+  }
+
+  class LedgerEntry {
+    +id: UUID
+    +walletId: UUID
+    +paymentId: UUID?
+    +holdId: UUID?
+    +type: LedgerEntryType
+    +amount: Decimal
+    +direction: DEBIT/CREDIT
+    +createdAt: DateTime
+    +reason: String
+    +actor: String
+  }
+
+  class Hold {
+    +id: UUID
+    +walletId: UUID
+    +paymentId: UUID
+    +amount: Decimal
+    +status: HoldStatus
+    +createdAt: DateTime
+    +releasedAt: DateTime?
+    +capturedAt: DateTime?
+  }
+
+  interface WalletPort <<port>> {
+    +getWalletSummary(customerId: UUID)
+    +holdFunds(walletId: UUID, amount: Decimal, paymentId: UUID, idemKey: String)
+    +releaseHold(holdId: UUID, reason: String)
+    +captureHold(holdId: UUID, reason: String)
+    +postRefund(paymentId: UUID, amount: Decimal, reason: String)
+  }
+}
+
+package "Biller Catalog" {
+  enum BillerProtocol {
+    REST_JSON
+    SOAP_XML
+    ASYNC_CALLBACK
+    BATCH_FILE
+  }
+
+  enum ServiceType {
+    ELECTRICITY
+    WATER
+    MOBILE_TOPUP
+    INTERNET
+  }
+
+  class Biller {
+    +id: UUID
+    +name: String
+    +code: String
+    +protocol: BillerProtocol
+    +isActive: boolean
+  }
+
+  class BillerService {
+    +id: UUID
+    +billerId: UUID
+    +name: String
+    +serviceType: ServiceType
+    +minAmount: Decimal
+    +maxAmount: Decimal
+  }
+
+  class InputField {
+    +name: String
+    +label: String
+    +type: String
+    +required: boolean
+  }
+
+  interface BillerCatalogPort <<port>> {
+    +getService(serviceId: UUID)
+    +validateInput(serviceId: UUID, input)
+    +listActiveBillers()
+  }
+}
+
+package "Payment Processing" {
+  enum PaymentState {
+    INITIATED
+    FUNDS_HELD
+    SENT_TO_BILLER
+    COMPLETED
+    FAILED
+    UNKNOWN
+    REJECTED
+    REFUNDED
+  }
+
+  class Payment {
+    +id: UUID
+    +reference: String
+    +idempotencyKey: String
+    +customerId: UUID
+    +agentId: UUID?
+    +walletId: UUID
+    +billerId: UUID
+    +serviceId: UUID
+    +billAmount: Decimal
+    +feeAmount: Decimal
+    +totalAmount: Decimal
+    +currency: String = "EGP"
+    +state: PaymentState
+    +failureReason: String?
+    +createdAt: DateTime
+    +updatedAt: DateTime
+  }
+
+  class PaymentEvent {
+    +id: UUID
+    +paymentId: UUID
+    +fromState: PaymentState?
+    +toState: PaymentState
+    +eventType: String
+    +occurredAt: DateTime
+    +metadata: String
+  }
+
+  class PaymentDomainEvent <<domain event>> {
+    +paymentId: UUID
+    +state: PaymentState
+    +reason: String?
+  }
+
+  interface PaymentEventPublisherPort <<port>> {
+    +publish(event: PaymentDomainEvent)
+  }
+
+  class PaymentApplicationService {
+    +initiatePayment(cmd, idemKey)
+    +handleCallback(payload)
+  }
+}
+
+package "Biller Integration" {
+  interface BillerGatewayPort <<port>> {
+    +inquireBill(billerId: UUID, input)
+    +submitPayment(billerId: UUID, reference: String, amount: Decimal)
+    +queryPaymentStatus(billerId: UUID, reference: String)
+  }
+}
+
+package "Fees & Commissions" {
+  interface FeeStrategy {
+    +calculate(amount: Decimal, context): Decimal
+  }
+
+  class FixedFeeStrategy {
+    +fee: Decimal
+  }
+
+  class PercentageFeeStrategy {
+    +rate: Decimal
+    +minimum: Decimal
+  }
+
+  class TieredFeeStrategy {
+    +tiers: String
+  }
+
+  class Promotion {
+    +id: UUID
+    +billerId: UUID
+    +startAt: DateTime
+    +endAt: DateTime
+    +feeOverride: Decimal
+    +isActive: boolean
+  }
+
+  class FeeConfig {
+    +id: UUID
+    +serviceType: ServiceType
+    +strategyType: String
+    +parameters: String
+  }
+
+  class Commission {
+    +id: UUID
+    +paymentId: UUID
+    +agentId: UUID
+    +feeAmount: Decimal
+    +commissionRate: Decimal
+    +commissionAmount: Decimal
+    +status: String
+  }
+
+  interface FeeCalculationPort <<port>> {
+    +calculateFee(serviceType: ServiceType, amount: Decimal, at: DateTime)
+    +calculateCommission(feeAmount: Decimal, agentId: UUID)
+  }
+}
+
+package "Fraud Checks" {
+  class FraudDecision <<value object>> {
+    +allowed: boolean
+    +ruleCode: String
+    +reason: String
+  }
+
+  interface FraudCheckPort <<port>> {
+    +evaluate(paymentContext): FraudDecision
+  }
+
+  class FraudRulesEngine {
+    +evaluate(paymentContext): FraudDecision
+  }
+}
+
+package "Notifications / Audit" {
+  class NotificationMessage {
+    +id: UUID
+    +paymentId: UUID
+    +recipient: String
+    +channel: SMS/EMAIL/PUSH
+    +templateKey: String
+    +status: PENDING/SENT/FAILED/UNDELIVERED
+    +attemptCount: int
+  }
+
+  class AuditLog {
+    +id: UUID
+    +actorId: String
+    +action: String
+    +entityType: String
+    +entityId: UUID
+    +reason: String
+    +createdAt: DateTime
+  }
+
+  interface NotificationPort <<port>> {
+    +notify(event: PaymentDomainEvent)
+  }
+
+  interface AuditPublisherPort <<port>> {
+    +record(action: String, entityType: String, entityId: UUID, reason: String)
+  }
+
+  class NotificationService {
+    +notify(event: PaymentDomainEvent)
+  }
+
+  class AuditService {
+    +record(action: String, entityType: String, entityId: UUID, reason: String)
+  }
+}
+
+' Intra-module associations
+Customer "1" -- "1" Wallet : owns >
+Agent "1" -- "1" Wallet : owns >
+Wallet "1" -- "*" LedgerEntry : records >
+Wallet "1" -- "*" Hold : reserves >
+Payment "1" -- "*" PaymentEvent : history >
+Biller "1" -- "*" BillerService : offers >
+BillerService "1" -- "*" InputField : requires >
+FeeStrategy <|.. FixedFeeStrategy
+FeeStrategy <|.. PercentageFeeStrategy
+FeeStrategy <|.. TieredFeeStrategy
+
+' Cross-module DIP: depend on ports/events, not concrete classes
+PaymentApplicationService ..> WalletPort : uses >
+PaymentApplicationService ..> BillerCatalogPort : uses >
+PaymentApplicationService ..> BillerGatewayPort : uses >
+PaymentApplicationService ..> FeeCalculationPort : uses >
+PaymentApplicationService ..> FraudCheckPort : uses >
+PaymentApplicationService ..> PaymentEventPublisherPort : publishes >
+PaymentApplicationService ..> AuditPublisherPort : records >
+
+NotificationService ..> PaymentDomainEvent : consumes >
+AuditService ..> PaymentDomainEvent : may consume >
+NotificationService ..|> NotificationPort
+FraudRulesEngine ..|> FraudCheckPort
+AuditService ..|> AuditPublisherPort
+
+' ID-based references across modules (no concrete class coupling)
+Payment ..> Money : uses
+LedgerEntry ..> Money : uses
+Hold ..> Money : uses
+Commission ..> Money : uses
+
+note right of Payment
+  Cross-module references are IDs:
+  customerId, agentId, walletId,
+  billerId, serviceId.
+  No direct association to concrete
+  classes in other modules.
+end note
+
+note bottom of Wallet
+  availableBalance() and heldBalance()
+  are computed from LedgerEntry records.
+  No direct balance overwrite.
+  Money uses exact Decimal.
+end note
+
+note left of PaymentEventPublisherPort
+  Side effects (notifications, audit,
+  reconciliation triggers) are handled
+  through domain events/ports.
+end note
+
+@enduml

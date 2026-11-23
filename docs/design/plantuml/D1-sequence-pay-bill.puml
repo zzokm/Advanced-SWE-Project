@@ -1,0 +1,100 @@
+@startuml D1_Sequence_Pay_Bill
+title PayLink - Sequence Diagram: Pay a Bill (D1, Draft)
+autonumber
+
+actor Customer
+participant "Mobile/Web Client" as Client
+participant "Payment API\n(Inbound Adapter)" as API
+participant "PaymentProcessing\nApplication Service" as PaymentApp
+participant "Accounts & Wallet\nModule" as Wallet
+participant "Biller Catalog\nModule" as Catalog
+participant "Fees & Commissions\nModule" as Fees
+participant "Fraud Checks\nModule" as Fraud
+participant "Biller Integration\nAdapter" as BillerAdapter
+participant "Biller System\n(ElectroCo/AquaCo/TopUpNet)" as Biller
+participant "Notifications\nModule" as Notify
+participant "SMS/Push Provider" as Provider
+participant "Reconciliation\nModule" as Recon
+
+== 1. Login and limits ==
+Customer -> Client: Open app and start bill payment
+Client -> API: POST /payments/initiate (idempotencyKey, service, meter)
+API -> PaymentApp: InitiatePayment(cmd, idempotencyKey)
+PaymentApp -> Wallet: GetAccountAndWallet(customerId)
+Wallet --> PaymentApp: Customer profile, verification level, wallet summary
+PaymentApp -> PaymentApp: Check verification/daily-limit context
+
+== 2. Bill inquiry ==
+PaymentApp -> Catalog: ValidateBillerInput(serviceId, input)
+Catalog --> PaymentApp: Input valid
+PaymentApp -> BillerAdapter: InquireBill(biller, meterNumber)
+BillerAdapter -> Biller: Inquiry request
+Biller --> BillerAdapter: Bill amount = 350.00 EGP
+BillerAdapter --> PaymentApp: BillInquiryResult(amount=350.00)
+
+== 3. Fee and total ==
+PaymentApp -> Fees: CalculateFee(serviceType, 350.00, now)
+Fees --> PaymentApp: FeeBreakdown(fee=2.50, total=352.50)
+PaymentApp --> Client: Show amount 350.00, fee 2.50, total 352.50
+
+== 4. Fraud checks ==
+PaymentApp -> Fraud: EvaluatePayment(customer, amount, velocity, blocked)
+Fraud --> PaymentApp: FraudDecision(allowed=true)
+
+== 5. Hold the money ==
+PaymentApp -> Wallet: HoldFunds(walletId, 352.50, paymentId, idempotencyKey)
+Wallet -> Wallet: Create Hold(ACTIVE)\nCreate LedgerEntry(HOLD_CREATED)
+Wallet --> PaymentApp: HoldId
+
+PaymentApp -> PaymentApp: Transition Initiated -> FundsHeld
+
+== 6. Call the biller ==
+PaymentApp -> PaymentApp: Transition FundsHeld -> SentToBiller
+PaymentApp -> BillerAdapter: SubmitPayment(reference, 352.50, input)
+BillerAdapter -> Biller: Payment request (unique reference)
+
+alt Biller confirms within timeout
+  Biller --> BillerAdapter: Confirmed
+  BillerAdapter --> PaymentApp: BillerPaymentResult(CONFIRMED)
+
+  == 7. Confirmation ==
+  PaymentApp -> Wallet: CaptureHold(holdId)
+  Wallet -> Wallet: LedgerEntry(HOLD_CAPTURED)\nLedgerEntry(PAYMENT_CHARGE)\nLedgerEntry(FEE_CHARGE)
+  PaymentApp -> Fees: CreditAgentCommission(payment, agent?)
+  Fees --> PaymentApp: Commission credited (if agent)
+  PaymentApp -> PaymentApp: Transition SentToBiller -> Completed
+  PaymentApp -> Wallet: Write audit records
+
+  == 8. Receipt ==
+  PaymentApp -> Notify: Notify(PAYMENT_COMPLETED, SMS+PUSH)
+  Notify -> Provider: Send SMS/Push
+  alt Provider fails
+    Provider --> Notify: Error
+    Notify -> Notify: Retry up to 3 times\nthen mark UNDELIVERED
+  else Provider succeeds
+    Provider --> Notify: Delivered
+  end
+  PaymentApp --> Client: Payment completed + receipt
+
+else Biller refuses / error
+  Biller --> BillerAdapter: Refused(errorCode)
+  BillerAdapter --> PaymentApp: BillerPaymentResult(FAILED)
+  PaymentApp -> PaymentApp: Transition SentToBiller -> Failed
+  PaymentApp -> Wallet: ReleaseHold(holdId)
+  Wallet -> Wallet: LedgerEntry(HOLD_RELEASED)
+  PaymentApp -> Notify: Notify(PAYMENT_FAILED, reason)
+  PaymentApp --> Client: Payment failed, clear reason
+
+else Timeout / no answer within 10s
+  BillerAdapter --> PaymentApp: Timeout
+  PaymentApp -> PaymentApp: Transition SentToBiller -> Unknown
+  PaymentApp --> Client: Payment being processed, money held
+  Note over PaymentApp,Biller: Retry query after 1,5,15 min;\nif still unknown wait for reconciliation
+end
+
+== 9. Night reconciliation ==
+Biller -> Recon: Settlement file (daily)
+Recon -> PaymentApp: Compare local payment records
+Recon -> Recon: Flag differences for support review
+
+@enduml
