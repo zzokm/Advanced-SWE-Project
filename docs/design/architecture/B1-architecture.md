@@ -136,9 +136,9 @@ These are logical contracts; exact signatures depend on the chosen stack.
 - `HoldFunds(walletId, amount, paymentId, idempotencyKey) -> HoldId`
 - `ReleaseHold(holdId, reason) -> void`
 - `CaptureHold(holdId, ledgerRefs) -> void`
-- `PostRefund(paymentId, amount, reason) -> RefundResult`
+- `PostRefund(paymentId, amount, reason) -> RefundResult` — only for reversing an already `COMPLETED`/captured charge (FR-27); never combine with `ReleaseHold` for the same payment
 
-**Invariant**: no direct balance overwrite; all balance changes are ledger entries; `available + held` consistency enforced transactionally.
+**Invariant**: no direct balance overwrite; all balance changes are ledger entries; `available + held` consistency enforced transactionally. A failed payment is resolved by `ReleaseHold` (`HOLD_RELEASED`) alone; a second `REFUND_CREDIT` would double-credit the wallet.
 
 ### Biller Catalog
 - `CreateOrUpdateBiller(cmd) -> BillerId`

@@ -1,0 +1,6 @@
+# Extracted brief/task text dumps - keep locally, never commit
+*.extracted.txt
+
+# Generated PlantUML renders - keep locally, never commit
+docs/design/plantuml/[Pp][Nn][Gg]/
+docs/design/plantuml/**/*.png
