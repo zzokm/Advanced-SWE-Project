@@ -21,12 +21,12 @@ The system must be correct with money (no double charges, no negative balances),
 
 ## Team Roles
 
-| Member | Name | Role |
-|---|---|---|
-| A | Roaa Abdelfatah | Requirements & Product Lead |
-| B | Joy Magdy | Architecture Lead |
-| C | Yehia Elzokm | Quality & DevOps Lead |
-| D | Andrew Remon | Documentation & Integration Lead |
+| Member | Name | ID | Role |
+|---|---|---|---|
+| A | Roaa Abdelfatah | 20240203 | Requirements & Product Lead |
+| B | Joy Magdy | 20240149 | Architecture Lead |
+| C | Yehia Elzokm | 20242447 | Quality & DevOps Lead |
+| D | Andrew Remon | 20240094 | Documentation & Integration Lead |
 
 ## Prompt Logging
 
