@@ -1,0 +1,58 @@
+@startuml B3_Payment_State_Diagram
+title PayLink - Payment State Diagram (B3, Draft)
+' Source of truth: Brief section 2.5
+' AI-correction note: Unknown must NEVER transition directly to Refunded.
+
+hide empty description
+skinparam state {
+  BackgroundColor White
+  BorderColor Black
+}
+
+[*] --> Initiated : payment created
+
+state Initiated
+state FundsHeld
+state SentToBiller
+state Completed
+state Failed
+state Unknown
+state Rejected
+state Refunded
+
+Initiated --> FundsHeld : Fraud checks pass\nand wallet has enough funds
+Initiated --> Rejected : Fraud check fails\nor funds insufficient
+
+FundsHeld --> SentToBiller : Request sent to biller
+
+SentToBiller --> Completed : Biller confirms
+SentToBiller --> Failed : Biller refuses
+SentToBiller --> Unknown : No answer within timeout\n(10s for live billers)
+
+Unknown --> Completed : Biller later confirms\n(callback, retry, or settlement file)
+Unknown --> Failed : Biller later refuses,\nor reconciliation finds no payment
+
+Failed --> Refunded : Hold released to wallet
+
+Completed --> [*]
+Rejected --> [*]
+Refunded --> [*]
+
+note right of Unknown
+  Payment in Unknown is never refunded automatically.
+  Money is returned only once system is sure
+  biller did not receive it.
+  Retry: up to 3 times after 1, 5, 15 minutes,
+  then wait for reconciliation.
+end note
+
+note bottom of Rejected
+  Final states: Completed, Rejected, Refunded.
+end note
+
+note left of FundsHeld
+  Hold amount = bill amount + service fee.
+  Hold moves funds from available to held.
+end note
+
+@enduml

@@ -1,0 +1,81 @@
+@startuml D2_Sequence_Refund_Failed_Payment
+title PayLink - Sequence Diagram: Refund a Failed Payment (D2, Draft)
+autonumber
+
+actor "Support/Customer" as Actor
+participant "API\n(Inbound Adapter)" as API
+participant "PaymentProcessing\nApplication Service" as PaymentApp
+participant "Accounts & Wallet\nModule" as Wallet
+participant "Ledger" as Ledger
+participant "Notifications\nModule" as Notify
+participant "SMS/Push Provider" as Provider
+participant "Audit Log" as Audit
+
+== Trigger: Payment has failed ==
+
+note over PaymentApp
+  Precondition: Payment is in FAILED state.
+  Failed can occur from SentToBiller refusal,
+  or from Unknown after confirmation that
+  biller did not receive payment.
+  Unknown must NOT be refunded directly.
+
+  The money is still ONLY HELD, not captured:
+  there is no completed charge to reverse.
+end note
+
+Actor -> API: Request refund / view failed payment
+API -> PaymentApp: RefundFailedPayment(paymentId, reason, actorId)
+PaymentApp -> PaymentApp: Load payment and verify state == FAILED
+PaymentApp -> Wallet: GetHoldByPayment(paymentId)
+Wallet --> PaymentApp: Hold(status=ACTIVE) or RELEASED
+
+== 5. Resolve the failed payment by releasing the hold ==
+
+alt Hold is still ACTIVE
+  PaymentApp -> Wallet: ReleaseHold(holdId, reason="payment failed")
+  Wallet -> Ledger: Create LedgerEntry(type=HOLD_RELEASED, amount, walletId, paymentId, holdId)
+  Ledger --> Wallet: Entry recorded
+  Wallet -> Wallet: Mark Hold as RELEASED
+  Wallet --> PaymentApp: Hold released; available balance restored from ledger
+else Hold already RELEASED (retry / duplicate request)
+  PaymentApp -> PaymentApp: Idempotent no-op: no second credit is posted
+  Wallet --> PaymentApp: Already released; balance unchanged
+else Hold was CAPTURED (invariant violation for FAILED)
+  PaymentApp -> PaymentApp: Do not credit automatically; flag for support review
+  PaymentApp -> Audit: Write anomaly audit record(paymentId, holdId, actorId)
+end
+
+note over PaymentApp,Ledger
+  Resolution for a failed held payment is exactly ONE
+  HOLD_RELEASED entry: Failed --(Hold released to wallet)--> Refunded (section 2.5).
+  REFUND_CREDIT is NOT used here. It reverses an already
+  COMPLETED/captured charge (FR-27) and must never be combined
+  with HOLD_RELEASED for the same payment (no double credit,
+  no negative balances).
+end note
+
+PaymentApp -> PaymentApp: Transition Failed -> Refunded (hold released to wallet)
+PaymentApp -> Audit: Write audit record(who, when, why, paymentId, amount)
+Audit --> PaymentApp: Audit recorded
+
+PaymentApp -> Notify: Notify(PAYMENT_REFUNDED, customer, SMS+PUSH)
+Notify -> Provider: Send SMS/Push
+alt Provider fails
+  Provider --> Notify: Error
+  Notify -> Notify: Retry up to 3 times, then mark UNDELIVERED
+else Provider succeeds
+  Provider --> Notify: Delivered
+end
+
+PaymentApp --> API: RefundResult(state=REFUNDED, resolution=HOLD_RELEASED)
+API --> Actor: Refund resolved, held amount back in wallet
+
+note right of Ledger
+  All money movements create ledger entries.
+  Balances are computed from ledger;
+  no direct balance overwrite.
+  Money uses exact Decimal.
+end note
+
+@enduml

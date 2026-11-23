@@ -1,0 +1,84 @@
+@startuml A4_Use_Case_Diagram
+title PayLink - Use Case Diagram (A4, Draft)
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Customer" as Customer
+actor "Agent" as Agent
+actor "Admin" as Admin
+actor "Support Employee" as Support
+actor "Biller System" as Biller
+actor "SMS Provider" as SMSProvider
+
+rectangle "PayLink System" {
+  (Register account) as UC1
+  (Upgrade verification level) as UC2
+  (View wallet balance and history) as UC3
+  (Top up wallet) as UC4
+  (View billers and required inputs) as UC7
+  (Run bill inquiry) as UC8
+  (Pay bill from wallet) as UC9
+  (View payment status/history) as UC20Cust
+  (Request refund) as UC27
+
+  (Pay on behalf of customer) as UC17
+
+  (Manage billers and services) as UC6
+  (Edit fee/limit configuration) as UC24
+  (View daily totals/reports) as UC28
+
+  (Search payment by reference) as UC20
+  (View full payment history) as UC20b
+  (Block/Unblock account) as UC21
+  (Approve refund) as UC27b
+
+  (Validate bill inquiry) as UC_BillerInquiry
+  (Confirm/Reject payment) as UC_BillerPay
+  (Send settlement file) as UC_Settlement
+
+  (Send SMS notification) as UC22
+  (Report delivery status) as UC23
+}
+
+Customer --> UC1
+Customer --> UC2
+Customer --> UC3
+Customer --> UC4
+Customer --> UC7
+Customer --> UC8
+Customer --> UC9
+Customer --> UC20Cust
+Customer --> UC27
+
+Agent --> UC17
+Agent --> UC4
+
+Admin --> UC6
+Admin --> UC24
+Admin --> UC28
+
+Support --> UC20
+Support --> UC20b
+Support --> UC21
+Support --> UC27b
+
+Biller --> UC_BillerInquiry
+Biller --> UC_BillerPay
+Biller --> UC_Settlement
+
+SMSProvider --> UC22
+SMSProvider --> UC23
+
+UC9 ..> UC8 : <<include>> inquiry/amount
+UC9 ..> UC22 : <<include>> receipt/notification
+UC17 ..> UC9 : <<include>>
+UC27b ..> UC27 : <<extends>> approval
+UC20 ..> UC20b : <<include>>
+
+note right of UC9
+  Covers FR-9..FR-15 flow:
+  idempotency, hold, state machine,
+  timeout/unknown, callbacks.
+end note
+
+@enduml

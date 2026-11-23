@@ -1,0 +1,227 @@
+@startuml D3_ER_Diagram
+title PayLink - ER Diagram (D3, Draft)
+hide circle
+skinparam linetype ortho
+
+' Money columns use exact DECIMAL/NUMERIC, never floating point.
+
+entity "customers" as customers {
+  *id : UUID <<PK>>
+  --
+  name : VARCHAR
+  phone : VARCHAR <<UNIQUE>>
+  email : VARCHAR
+  verification_level : VARCHAR  ' BASIC/VERIFIED
+  is_blocked : BOOLEAN
+  blocked_until : TIMESTAMP?
+  created_at : TIMESTAMP
+  updated_at : TIMESTAMP
+}
+
+entity "agents" as agents {
+  *id : UUID <<PK>>
+  --
+  customer_id : UUID? <<FK>>
+  terminal_id : VARCHAR <<UNIQUE>>
+  name : VARCHAR
+  is_active : BOOLEAN
+  created_at : TIMESTAMP
+}
+
+entity "wallets" as wallets {
+  *id : UUID <<PK>>
+  --
+  owner_type : VARCHAR  ' CUSTOMER/AGENT/PAYLINK
+  owner_id : UUID
+  currency : CHAR(3) = 'EGP'
+  status : VARCHAR
+  created_at : TIMESTAMP
+  --
+  note: available/held balances computed from ledger_entries
+}
+
+entity "ledger_entries" as ledger_entries {
+  *id : UUID <<PK>>
+  --
+  wallet_id : UUID <<FK>>
+  payment_id : UUID? <<FK>>
+  hold_id : UUID? <<FK>>
+  entry_type : VARCHAR
+  direction : VARCHAR  ' DEBIT/CREDIT
+  amount : DECIMAL(18,2)
+  currency : CHAR(3)
+  reason : VARCHAR
+  actor_type : VARCHAR
+  actor_id : VARCHAR
+  created_at : TIMESTAMP
+  correlation_id : VARCHAR?
+}
+
+entity "holds" as holds {
+  *id : UUID <<PK>>
+  --
+  wallet_id : UUID <<FK>>
+  payment_id : UUID <<FK>>
+  amount : DECIMAL(18,2)
+  currency : CHAR(3)
+  status : VARCHAR  ' ACTIVE/RELEASED/CAPTURED
+  created_at : TIMESTAMP
+  released_at : TIMESTAMP?
+  captured_at : TIMESTAMP?
+}
+
+entity "billers" as billers {
+  *id : UUID <<PK>>
+  --
+  code : VARCHAR <<UNIQUE>>
+  name : VARCHAR
+  protocol : VARCHAR
+  is_active : BOOLEAN
+  created_at : TIMESTAMP
+  updated_at : TIMESTAMP
+}
+
+entity "services" as services {
+  *id : UUID <<PK>>
+  --
+  biller_id : UUID <<FK>>
+  name : VARCHAR
+  service_type : VARCHAR
+  min_amount : DECIMAL(18,2)
+  max_amount : DECIMAL(18,2)
+  is_active : BOOLEAN
+}
+
+entity "biller_input_fields" as input_fields {
+  *id : UUID <<PK>>
+  --
+  service_id : UUID <<FK>>
+  field_name : VARCHAR
+  label : VARCHAR
+  field_type : VARCHAR
+  is_required : BOOLEAN
+  validation_regex : VARCHAR?
+}
+
+entity "payments" as payments {
+  *id : UUID <<PK>>
+  --
+  reference : VARCHAR <<UNIQUE>>
+  idempotency_key : VARCHAR <<UNIQUE>>
+  customer_id : UUID <<FK>>
+  agent_id : UUID? <<FK>>
+  wallet_id : UUID <<FK>>
+  service_id : UUID <<FK>>
+  biller_id : UUID <<FK>>
+  bill_amount : DECIMAL(18,2)
+  fee_amount : DECIMAL(18,2)
+  total_amount : DECIMAL(18,2)
+  currency : CHAR(3)
+  state : VARCHAR
+  failure_reason : VARCHAR?
+  biller_external_ref : VARCHAR?
+  created_at : TIMESTAMP
+  updated_at : TIMESTAMP
+}
+
+entity "payment_events" as payment_events {
+  *id : UUID <<PK>>
+  --
+  payment_id : UUID <<FK>>
+  from_state : VARCHAR?
+  to_state : VARCHAR
+  event_type : VARCHAR
+  metadata : TEXT?
+  occurred_at : TIMESTAMP
+}
+
+entity "fee_configs" as fee_configs {
+  *id : UUID <<PK>>
+  --
+  service_type : VARCHAR
+  strategy_type : VARCHAR  ' FIXED/PERCENTAGE/TIERED
+  fixed_amount : DECIMAL(18,2)?
+  percentage_rate : DECIMAL(8,4)?
+  minimum_fee : DECIMAL(18,2)?
+  tier_rules : TEXT?
+  active_from : TIMESTAMP
+  active_to : TIMESTAMP?
+}
+
+entity "promotions" as promotions {
+  *id : UUID <<PK>>
+  --
+  biller_id : UUID <<FK>>
+  start_at : TIMESTAMP
+  end_at : TIMESTAMP
+  fee_override : DECIMAL(18,2)
+  is_active : BOOLEAN
+}
+
+entity "commissions" as commissions {
+  *id : UUID <<PK>>
+  --
+  payment_id : UUID <<FK>>
+  agent_id : UUID <<FK>>
+  fee_amount : DECIMAL(18,2)
+  commission_rate : DECIMAL(8,4)
+  commission_amount : DECIMAL(18,2)
+  status : VARCHAR
+  created_at : TIMESTAMP
+}
+
+entity "notifications" as notifications {
+  *id : UUID <<PK>>
+  --
+  payment_id : UUID? <<FK>>
+  recipient : VARCHAR
+  channel : VARCHAR  ' SMS/EMAIL/PUSH
+  template_key : VARCHAR
+  payload : TEXT
+  status : VARCHAR  ' PENDING/SENT/FAILED/UNDELIVERED
+  attempt_count : INT
+  last_error : TEXT?
+  created_at : TIMESTAMP
+  updated_at : TIMESTAMP
+}
+
+entity "audit_log" as audit_log {
+  *id : UUID <<PK>>
+  --
+  actor_type : VARCHAR
+  actor_id : VARCHAR
+  action : VARCHAR
+  entity_type : VARCHAR
+  entity_id : UUID
+  reason : VARCHAR
+  metadata : TEXT?
+  created_at : TIMESTAMP
+}
+
+customers ||--o{ wallets : owns
+agents ||--o| customers : may_be
+agents ||--o{ wallets : owns
+wallets ||--o{ ledger_entries : has
+wallets ||--o{ holds : has
+payments ||--o{ ledger_entries : creates
+payments ||--o{ holds : reserves
+payments ||--o{ payment_events : transitions
+customers ||--o{ payments : initiates
+agents ||--o{ payments : assists
+billers ||--o{ services : offers
+services ||--o{ input_fields : requires
+services ||--o{ payments : billed_by
+billers ||--o{ payments : processed_by
+billers ||--o{ promotions : has
+payments ||--o| commissions : generates
+agents ||--o{ commissions : earns
+payments ||--o{ notifications : triggers
+payments ||--o{ audit_log : audited
+
+note bottom of ledger_entries
+  Append-only money movement records.
+  Balances are computed from ledger entries.
+  amount uses DECIMAL(18,2), never float.
+end note
+
+@enduml
