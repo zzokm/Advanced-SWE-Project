@@ -1,447 +1,294 @@
-Problem Summery:
-
-PayLink holds customers' money in digital wallets, so many things could go wrong:
-
-* A customer charged twice for one  
-* Returning held or charged money to the wallet after a failed or cancelled payment   
-* Zero double charges and zero negative balances in the concurrency and duplicate tests   
-* A customer can’t access wallet balance (available and held) and transaction history
-
-So the big idea is to handle all different situations and satisfy customer needs that require specific services such as bill payment, money transfer, view transaction history ,etc.
-
-# Stakeholders:
-
-* Customer: Pays bills from a wallet using the app.  
-* Agent: Runs a shop with a Paylink terminal, charges customers using the app.  
-* Biller: Issues bills and receives payments.  
-* Admin: Manages billers, services and configuration.  
-* Support employee: Investigates complaints and handles problem accounts.  
-* SMS provider: External service that delivers SMS messages.  
-* PayLink management: Owns the business and its revenue.  
-  
-
-
-  # **PayLink – Functional User Stories**
-
-  ## **US-01: Customer Registration**
-
-**FR:** FR-1  
-**Priority:** Must
-
-**User Story:**
-
-As a **Customer**, I want to register for a PayLink account so that I can access wallet services and pay bills digitally.
-
-**Preconditions:**
-
-* The Customer does not already have a PayLink account.  
-* The registration service is available.  
-* Required registration fields are configured.
-
-**Main Flow:**
-
-1. The Customer opens the registration page.  
-2. The Customer enters their name, mobile number, and password.  
-3. The system validates the submitted information.  
-4. The system creates a new Customer account.  
-5. The system creates an associated wallet.  
-6. The system assigns the basic verification level.  
-7. The system confirms successful registration.
-
-**Alternate Flow:**
-
-\- If the Customer has already entered valid registration information, the system may send an OTP through the SMS Provider to verify the mobile number before activating the account.
-
-**Exception Flow:**
-
-* If the mobile number is already registered, the system rejects registration and displays an appropriate error.  
-* If mandatory fields are missing or invalid, the system highlights the invalid fields and requests correction.  
-* If account creation fails, the system does not create a partially registered account or an unlinked wallet.
-
-**Postconditions:**
-
-* A new Customer account exists.  
-* A wallet is associated with the Customer.  
-* The verification level is basic.  
-* The configurable daily payment limit is 5,000.00 EGP.
-
-**Acceptance Criteria:**
-
-1. The system shall create exactly one account and one associated wallet after successful registration.  
-2. The system shall assign the basic verification level and a daily payment limit of 5,000.00 EGP.  
-3. The system shall reject registration when the mobile number already exists.  
-4. The system shall reject registration when the name, mobile number, or password is missing.
-
-   ## **US-02: Upgrade Customer Verification Level**
-
-**FR:** FR-2  
-**Priority:** Should
-
-**User Story:**
-
-As a **Customer**, I want to upgrade my verification level from basic to verified so that I can access higher daily payment limits.
-
-**Preconditions:**
-
-* The Customer has an active PayLink account.  
-* The Customer currently has a basic verification level.  
-* The verification service is available.
-
-**Main Flow:**
-
-1. The Customer selects the verification upgrade option.  
-2. The system displays the required verification information.  
-3. The Customer submits the required documents and information.  
-4. The system validates the submitted information.  
-5. The verification process approves the Customer.  
-6. The system changes the verification level to verified.  
-7. The system applies the verified daily payment limit.
-
-**Alternate Flow:**
-
-\- If additional verification information is required, the system allows the Customer to submit the missing information without creating another account.
-
-**Exception Flow:**
-
-* If the submitted information is invalid, the system rejects the verification request.  
-* If verification fails, the Customer retains the basic verification level.  
-* If the verification service is unavailable, the request remains unapproved until verification can be completed.
-
-**Postconditions:**
-
-* Upon successful verification, the Customer's level becomes verified.  
-* The configurable daily payment limit becomes 30,000.00 EGP.  
-* The wallet balance and transaction history remain unchanged.
-
-**Acceptance Criteria:**
-
-1. The system shall upgrade a Customer to verified only after successful verification.  
-2. The system shall apply a daily limit of 30,000.00 EGP after successful verification.  
-3. The system shall retain the basic limit of 5,000.00 EGP if verification fails.  
-4. The system shall preserve all existing wallet transactions and balances after an upgrade.
-
-   ## **US-03: View Wallet Balance and Transaction History**
-
-**FR:** FR-3  
-**Priority:** Must
-
-**User Story:**
-
-As a **Customer**, I want to view my available balance, held balance, and transaction history so that I can monitor my money and track wallet activities.
-
-**Preconditions:**
-
-* The Customer is registered.  
-* The Customer is authenticated.  
-* The Customer has an associated wallet.
-
-**Main Flow:**
-
-1. The Customer opens the wallet dashboard.  
-2. The system retrieves the Customer's wallet information.  
-3. The system calculates the available and held balances from the ledger.  
-4. The system retrieves the Customer's transaction history.  
-5. The system displays the balances and transaction details.
-
-**Alternate Flow:**
-
-* If the Customer has no previous transactions, the system displays an empty transaction history with a message indicating that no transactions are available.  
-* If the Customer has pending transactions, the system displays them with a pending status.
-
-**Exception Flow:**
-
-* If the Customer's session has expired, the system requests authentication.  
-* If wallet information cannot be retrieved, the system displays an error instead of displaying incorrect or outdated balances.  
-* If the Customer attempts to access another Customer's wallet, the system denies access.
-
-**Postconditions:**
-
-* The Customer can view their wallet balances.  
-* The Customer can view their transaction history.  
-* No financial records or balances are modified.
-
-**Acceptance Criteria:**
-
-1. The system shall display available and held balances separately in EGP with exactly two decimal places.  
-2. The system shall display transaction ID, transaction type, amount, date, and status.  
-3. The system shall display pending and successful transactions.  
-4. The system shall prevent a Customer from accessing another Customer's wallet or transaction history.
-
-   ## **US-04: Wallet Top-Up**
-
-**FR:** FR-4  
-**Priority:** Must
-
-**User Story:**
-
-As a **Customer**, I want to add money to my PayLink wallet using a simulated card payment or Agent cash deposit so that I can fund my wallet and pay bills.
-
-**Preconditions:**
-
-* The Customer is registered and authenticated.  
-* The Customer has an associated wallet.  
-* At least one top-up method is available.
-
-**Main Flow:**
-
-1. The Customer opens the wallet top-up page.  
-2. The Customer selects simulated card payment or Agent cash deposit.  
-3. The Customer enters the top-up amount.  
-4. The system validates the amount.  
-5. The selected payment method processes the top-up.  
-6. The system receives successful payment confirmation.  
-7. The system creates a credit entry in the ledger.  
-8. The system updates the calculated wallet balance.  
-9. The system displays a successful top-up confirmation.
-
-**Alternate Flow:**
-
-* For simulated card payments, the Customer completes the simulated card payment process.  
-* For cash deposits, the Customer visits an Agent and provides their account information and the deposit amount. The Agent confirms receiving the cash.
-
-**Exception Flow:**
-
-* If simulated card payment fails, the system does not credit the wallet.  
-* If the Agent does not confirm receiving the cash, the system does not credit the wallet.  
-* If the top-up amount is invalid, the system rejects the request.  
-* If the same confirmation is received more than once, the system prevents duplicate credits.
-
-**Postconditions:**
-
-* After successful top-up, a credit entry exists in the ledger.  
-* The available balance reflects the credited amount.  
-* The transaction is recorded in the transaction history.  
-* If the operation fails, no credit is applied.
-
-**Acceptance Criteria:**
-
-1. The system shall support simulated card and Agent cash top-up methods.  
-2. The system shall credit the wallet only after successful confirmation.  
-3. Every successful top-up shall generate a corresponding ledger credit entry.  
-4. The system shall prevent duplicate credits for the same transaction.  
-5. The system shall not credit the wallet when payment fails or cash receipt is unconfirmed.
-
-   ## **US-05: Ledger-Based Balance Management**
-
-**FR:** FR-5  
-**Priority:** Must
-
-**User Story:**
-
-As an **Admin**, I want every wallet balance change to be recorded in the ledger so that all financial transactions are traceable and wallet balances remain accurate.
-
-**Preconditions:**
-
-* The Customer has an existing wallet.  
-* The ledger service is available.  
-* A financial operation has been initiated.
-
-**Main Flow:**
-
-1. The system receives a financial operation.  
-2. The system validates the operation.  
-3. The system creates the corresponding ledger entry or entries.  
-4. The system commits the entries successfully.  
-5. The system calculates the available and held balances from the ledger entries.  
-6. The system records the transaction reference and timestamp.
-
-**Alternate Flow:**
-
-* If a transaction involves reserved money, the system records the corresponding movement between available and held balances.  
-* If a transaction is reversed, the system creates compensating ledger entries rather than modifying or deleting previous entries.
-
-**Exception Flow:**
-
-* If ledger entry creation fails, the financial operation must not be completed.  
-* If the same financial operation is submitted more than once, the system prevents duplicate ledger entries.  
-* If a ledger entry fails validation, the system rejects the operation without changing the calculated balance.
-
-**Postconditions:**
-
-* Every successful financial operation has corresponding ledger entries.  
-* Available and held balances are computed from ledger entries.  
-* Wallet balances are never overwritten directly.  
-* Previous ledger entries remain traceable.
-
-**Acceptance Criteria:**
-
-1. The system shall create ledger entries for every wallet balance change, including top-ups, payments, refunds, and hold-related movements.  
-2. The system shall compute available and held balances from the sum of their relevant ledger entries.  
-3. The system shall never overwrite wallet balances directly.  
-4. Each ledger entry shall contain a unique entry ID, wallet ID, transaction reference, entry type, amount in EGP with exactly two decimal places, and timestamp.  
-5. The system shall reject financial operations that cannot be recorded in the ledger.  
-6. The system shall prevent duplicate ledger entries for the same transaction.
-
-   ## **US-06: Biller and Service Management**
-
-**FR:** FR-6  
-**Priority:** Must
-
-**User Story:**
-
-As an **Admin**, I want to add, edit, and disable billers and services so that PayLink can manage the available bill-payment providers.
-
-**Preconditions:**
-
-* The Admin is authenticated and authorized.  
-* The biller management service is available.
-
-**Main Flow:**
-
-1. The Admin opens the biller management dashboard.  
-2. The Admin selects add, edit, or disable.  
-3. For a new biller, the Admin enters the biller name, service type, required input fields, and status.  
-4. For an existing biller, the Admin selects the biller and modifies its information.  
-5. The system validates the submitted information.  
-6. The system saves the changes.  
-7. The system displays a confirmation.
-
-**Alternate Flow:**
-
-* The Admin can disable an individual service while keeping the associated biller active.  
-* The Admin can reactivate a previously disabled biller or service.
-
-**Exception Flow:**
-
-* If required configuration information is missing, the system rejects the changes.  
-* If the biller already exists, the system prevents duplicate creation.  
-* If an Admin attempts to disable a nonexistent biller, the system displays an error.  
-* If saving fails, the existing configuration remains unchanged.
-
-**Postconditions:**
-
-* The biller or service configuration is updated.  
-* Its active or disabled status is saved.  
-* Historical transactions remain available.
-
-**Acceptance Criteria:**
-
-1. The system shall allow an Admin to add, edit, and disable billers and services.  
-2. The system shall support ElectroCo, AquaCo, TopUpNet, and optional NetCo.  
-3. The system shall preserve historical transactions when a biller is disabled.  
-4. The system shall prevent disabled billers and services from accepting new inquiries or payments.  
-5. The system shall reject biller creation when mandatory configuration fields are missing.
-
-   ## **US-07: View Available Billers and Required Input Fields**
-
-**FR:** FR-7  
-**Priority:** Must
-
-**User Story:**
-
-As a **Customer**, I want to view available billers and the information required by each service so that I can provide the correct details before making a bill inquiry.
-
-**Preconditions:**
-
-* The Customer is registered and authenticated.  
-* At least one active biller or service exists.  
-* Biller configuration is available.
-
-**Main Flow:**
-
-1. The Customer opens the bill-payment section.  
-2. The system retrieves the active billers and services.  
-3. The system displays the available billers.  
-4. The Customer selects a biller.  
-5. The system retrieves the required input fields for that biller.  
-6. The system displays the required fields.
-
-**Alternate Flow:**
-
-* If a biller provides multiple services, the Customer selects the required service before entering information.  
-* If NetCo is configured and active, it appears in the available billers list.
-
-**Exception Flow:**
-
-* If no active billers exist, the system displays a message indicating that no services are currently available.  
-* If a selected biller becomes disabled, the system prevents the Customer from proceeding.  
-* If biller configuration cannot be retrieved, the system displays an error rather than incomplete input fields.
-
-**Postconditions:**
-
-* The Customer can view the available billers.  
-* The Customer can identify the required input fields for the selected service.  
-* No wallet balance or transaction record is modified.
-
-**Acceptance Criteria:**
-
-1. The system shall display all active billers and services.  
-2. The system shall display the meter number field for electricity and water services.  
-3. The system shall display the phone number field for mobile top-up services.  
-4. The system shall dynamically reflect changes made by an Admin to biller configurations.  
-5. The system shall not allow inquiries through disabled billers or services.
-
-   ## **US-08: Bill Inquiry and Fee Calculation**
-
-**FR:** FR-8  
-**Priority:** Must
-
-**User Story:**
-
-As a **Customer**, I want to inquire about a bill and view its amount, service fee, and total payment amount before confirming payment so that I know exactly how much will be deducted from my wallet.
-
-**Preconditions:**
-
-* The Customer is registered and authenticated.  
-* The Customer has an associated wallet.  
-* The selected biller and service are active.  
-* The required biller input fields are available.  
-* The Biller is reachable.
-
-**Main Flow:**
-
-1. The Customer opens the bill-payment section.  
-2. The Customer selects a biller and service.  
-3. The system displays the required input fields.  
-4. The Customer enters the required information, such as a meter number or phone number.  
-5. The Customer submits the inquiry.  
-6. The system validates the submitted information.  
-7. The system sends the inquiry to the Biller.  
-8. The Biller returns the bill amount.  
-9. The system retrieves the applicable service fee from configuration.  
-10. The system calculates the total payment amount.  
-11. The system displays the bill amount, service fee, and total amount in EGP.  
-12. The Customer can review the amounts before deciding whether to proceed with payment.
-
-**Alternate Flow:**
-
-* If the biller supports multiple services, the Customer can select another active service and submit a new inquiry.  
-* If the Biller returns a zero-amount bill, the system displays the returned amount and applies the configured fee rules, provided the inquiry is valid.
-
-**Exception Flow:**
-
-* If mandatory input fields are missing, the system rejects the inquiry and identifies the missing fields.  
-* If the meter number or phone number is invalid, the system displays a validation error.  
-* If the Biller is unreachable, the system displays an inquiry failure message.  
-* If the Biller returns an unsuccessful response, the system does not display the inquiry as successful.  
-* If the selected biller is disabled, the system prevents the inquiry.  
-* If the transaction amount violates the configured single-payment limits, the system rejects the inquiry.
-
-**Postconditions:**
-
-* A successful inquiry contains the returned bill amount.  
-* The applicable service fee is calculated.  
-* The total payment amount is displayed to the Customer.  
-* No money is deducted from the wallet during the inquiry.  
-* No payment is confirmed merely by completing an inquiry.
-
-**Acceptance Criteria:**
-
-1. The system shall retrieve the bill amount from the selected Biller.  
-2. The system shall calculate fees using the configured rules:  
-   * Electricity: 2.50 EGP.  
-   * Water: 2.50 EGP.  
-   * Mobile top-up: 1.5% of the transaction amount, with a minimum of 1.00 EGP.  
-   * Internet: 2.00 EGP for amounts up to 200.00 EGP and 4.00 EGP for amounts above 200.00 EGP.  
-3. The system shall display the bill amount, service fee, and total payment amount before payment confirmation.  
-4. The system shall enforce the configured single-payment minimum of 5.00 EGP and maximum of 10,000.00 EGP.  
-5. The system shall enforce the applicable daily payment limit: 5,000.00 EGP for basic Customers and 30,000.00 EGP for verified Customers.  
-6. The system shall reject inquiries with missing or invalid required fields.  
-7. The system shall display an error if the Biller is unreachable or returns an unsuccessful response.  
-8. The system shall not deduct money from the wallet during the inquiry.  
-9. All fee and limit values shall be maintained in configuration rather than hardcoded.  
-   
-
-|  |  |
-| :---- | :---- |
+# **PayLink: User Stories A1-A2 (Problem Summary, Stakeholders, Accounts, Wallet, Catalog)**
+
+**Task:** A1 and A2, Member A (Requirements & Product Lead)  
+**Scope:** Problem summary, stakeholders, and FR-1 to FR-8 (8 stories)  
+**Actor names (must match the use-case diagram, A4):** Customer, Agent, Admin, Support employee, Biller, SMS provider.
+
+## **Problem summary (A1)**
+
+PayLink holds customers' money in digital wallets, so many things can go wrong:
+
+> * A customer is charged twice for one bill.  
+> * Money held or charged for a failed or cancelled payment is not returned to the wallet.  
+> * A wallet balance goes negative when two payments arrive at the same moment.  
+> * A customer cannot see the wallet balance (available and held) or the transaction history.
+
+The goal is to handle each of these situations correctly and to give customers the services they need: paying bills from a wallet, topping up the wallet, and viewing balances and transaction history. The targets are zero double charges and zero negative balances in the concurrency and duplicate tests.
+
+## **Stakeholders (A1)**
+
+> * **Customer:** Pays bills from a wallet using the app.  
+> * **Agent:** Runs a shop with a PayLink terminal and charges customers using the app.  
+> * **Biller:** Issues bills and receives payments.  
+> * **Admin:** Manages billers, services and configuration.  
+> * **Support employee:** Investigates complaints and handles problem accounts.  
+> * **SMS provider:** External service that delivers SMS messages.  
+> * **PayLink management:** Owns the business and its revenue.
+
+## **FR-1 \- A customer can register and has a basic verification level**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** None directly. Registration creates the account and wallet that every hard-case payment depends on.  
+> * **User story:** As a **Customer**, I want to **register for a PayLink account**, so that **I can use a wallet and pay bills digitally**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** a person who has no PayLink account  
+>    **When** they submit a name, a valid mobile number and a password  
+>    **Then** the system creates exactly one customer account and one EGP wallet linked to it.  
+> 2. **Given** registration has succeeded  
+>    **When** the account is created  
+>    **Then** its verification level is basic and its daily payment limit is 5,000.00 EGP, read from configuration.  
+> 3. **Given** a newly registered customer  
+>    **When** they view the wallet  
+>    **Then** the available balance and held balance are both 0.00 EGP.  
+> 4. **Given** a mobile number that is already linked to an account  
+>    **When** someone registers with it  
+>    **Then** the system rejects the registration with a clear error and creates no new account or wallet.  
+> 5. **Given** the name, mobile number or password is missing  
+>    **When** the registration is submitted  
+>    **Then** the system rejects it, names the missing fields and creates nothing.  
+> 6. **Given** a mobile number in an invalid format (for example letters or too few digits)  
+>    **When** the registration is submitted  
+>    **Then** the system rejects it with a validation error.  
+> 7. **Given** the data is valid but account or wallet creation fails  
+>    **When** the failure occurs  
+>    **Then** neither an account nor a wallet exists afterwards (no partially registered account and no unlinked wallet).
+
+## **FR-2 \- A customer can be upgraded to verified, which raises limits**
+
+> * **Priority:** Should  
+> * **Related hard case(s):** None directly. The daily limit it raises is used by the fraud checks of section 2.2 step 4\.  
+> * **User story:** As a **Customer**, I want to **upgrade my verification level from basic to verified**, so that **I can pay up to 30,000.00 EGP per day instead of 5,000.00 EGP**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** a Customer with a basic verification level  
+>    **When** they submit the required verification information  
+>    **Then** the request is recorded as pending and the level stays basic until it is approved.  
+> 2. **Given** a pending upgrade request  
+>    **When** the verification is approved  
+>    **Then** the level becomes verified and the daily payment limit becomes 30,000.00 EGP, read from configuration.  
+> 3. **Given** a Customer who has already paid 4,000.00 EGP today  
+>    **When** their upgrade is approved  
+>    **Then** the 30,000.00 EGP limit applies immediately and the 4,000.00 EGP already paid still counts toward it.  
+> 4. **Given** an upgrade is approved  
+>    **When** the level changes  
+>    **Then** the wallet balances, ledger entries and transaction history stay exactly as they were.  
+> 5. **Given** the submitted information is invalid or the verification fails  
+>    **When** the request is processed  
+>    **Then** the level stays basic, the limit stays 5,000.00 EGP and the Customer is told why.  
+> 6. **Given** a Customer who is already verified  
+>    **When** they request an upgrade again  
+>    **Then** the system reports that the account is already verified and changes nothing.  
+> 7. **Given** the verification step is unavailable  
+>    **When** a Customer submits an upgrade request  
+>    **Then** the request stays pending, the level stays basic and no limit changes.  
+> 8. **Given** an upgrade is approved  
+>    **When** the level changes  
+>    **Then** the approval is written to the audit log with who and when (see FR-25).
+
+## **FR-3 \- A customer can view wallet balance (available and held) and transaction history**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** \#2 (a payment that times out stays held, so the held balance matters), \#4 (the balance never goes negative).  
+> * **User story:** As a **Customer**, I want to **view my available balance, held balance and transaction history**, so that **I can monitor my money and track what happened to each payment**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** a wallet whose ledger holds a top-up credit of 500.00 EGP and a hold of 352.50 EGP  
+>    **When** the Customer opens the wallet  
+>    **Then** the system shows an available balance of 147.50 EGP and a held balance of 352.50 EGP, shown separately and computed from the ledger entries.  
+> 2. **Given** any amount shown on the screen  
+>    **When** it is displayed  
+>    **Then** it is in EGP with exactly two decimal places.  
+> 3. **Given** a wallet with transactions  
+>    **When** the Customer opens the transaction history  
+>    **Then** each transaction shows its ID, type, amount, date and status, newest first.  
+> 4. **Given** payments that are not yet final (for example SentToBiller or Unknown) and payments that ended as Completed, Rejected, Failed or Refunded  
+>    **When** the Customer views the history  
+>    **Then** every one of them is listed with its current status.  
+> 5. **Given** a Customer with no transactions  
+>    **When** they open the history  
+>    **Then** the system shows an empty list with a message that no transactions are available, and both balances are 0.00 EGP.  
+> 6. **Given** a Customer tries to open another Customer's wallet or history  
+>    **When** the request is made  
+>    **Then** the system denies it and returns no data.  
+> 7. **Given** the Customer's session has expired  
+>    **When** they open the wallet  
+>    **Then** the system asks them to authenticate and shows no wallet data.  
+> 8. **Given** the wallet information cannot be retrieved  
+>    **When** the Customer opens the wallet  
+>    **Then** the system shows an error and never an incorrect or outdated balance, and no balance or ledger entry is changed.
+
+## **FR-4 \- A customer can top up the wallet (simulated card or agent cash)**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** None directly. Ignoring a repeated confirmation follows the same idea as hard case \#1.  
+> * **User story:** As a **Customer**, I want to **add money to my wallet by simulated card payment or by cash deposit through an Agent**, so that **I have funds to pay my bills**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** an authenticated Customer with a wallet  
+>    **When** they top up 200.00 EGP by simulated card and the card payment succeeds  
+>    **Then** a credit ledger entry of 200.00 EGP is created, the available balance increases by 200.00 EGP and the top-up appears in the transaction history.  
+> 2. **Given** a Customer who hands 300.00 EGP in cash to an Agent  
+>    **When** the Agent confirms receiving the cash  
+>    **Then** a credit ledger entry of 300.00 EGP is created and the available balance increases by 300.00 EGP.  
+> 3. **Given** the simulated card payment fails  
+>    **When** the failure is returned  
+>    **Then** no ledger entry is created, the balance does not change and the Customer is told the top-up failed.  
+> 4. **Given** the Agent has not confirmed receiving the cash  
+>    **When** the Customer checks the wallet  
+>    **Then** the wallet has not been credited.  
+> 5. **Given** a top-up amount that is zero, negative or has more than two decimal places  
+>    **When** the Customer submits it  
+>    **Then** the system rejects it and creates nothing.  
+> 6. **Given** the same top-up confirmation (same reference) is received twice  
+>    **When** the second one arrives  
+>    **Then** the wallet is credited only once and the duplicate is ignored.  
+> 7. **Given** the ledger entry for a top-up cannot be written  
+>    **When** the top-up is processed  
+>    **Then** the top-up does not complete and the wallet is not credited.  
+> 8. **Given** a user who is not an Agent  
+>    **When** they try to confirm a cash deposit  
+>    **Then** the system denies the request.
+
+## **FR-5 \- Every balance change creates a ledger entry; balances are computed from the ledger**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** \#1 (one payment, one charge), \#4 (the balance never goes negative).  
+> * **User story:** As an **Admin**, I want **every wallet balance change recorded in the ledger**, so that **all money movements are traceable and wallet balances stay accurate**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** any balance change (top-up, hold, hold release, final charge, refund, fee income or agent commission)  
+>    **When** it happens  
+>    **Then** at least one ledger entry is created for it.  
+> 2. **Given** a wallet with ledger entries  
+>    **When** its balances are requested  
+>    **Then** the available and held balances are computed from the sum of the relevant ledger entries, and no independently stored balance is used.  
+> 3. **Given** a balance needs to change  
+>    **When** the change is applied  
+>    **Then** the system never overwrites a balance and never edits or deletes an existing ledger entry.  
+> 4. **Given** a payment of 352.50 EGP is held for a wallet with 500.00 EGP available  
+>    **When** the hold is created  
+>    **Then** ledger entries move 352.50 EGP from available to held, so available is 147.50 EGP, held is 352.50 EGP and the total is unchanged.  
+> 5. **Given** a charge or credit has to be reversed  
+>    **When** the reversal is recorded  
+>    **Then** compensating ledger entries are added and the original entries remain.  
+> 6. **Given** a new ledger entry  
+>    **When** it is stored  
+>    **Then** it contains a unique entry ID, wallet ID, transaction reference, entry type, an amount in EGP with exactly two decimal places and a timestamp.  
+> 7. **Given** a financial operation that cannot be recorded in the ledger  
+>    **When** it is processed  
+>    **Then** the operation is not completed and the calculated balance does not change.  
+> 8. **Given** the same financial operation is submitted twice with the same transaction reference  
+>    **When** both are processed  
+>    **Then** only one set of ledger entries exists.
+
+## **FR-6 \- An admin can add, edit and disable billers and services**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** \#8 (a new biller needs only a new integration and configuration).  
+> * **User story:** As an **Admin**, I want to **add, edit and disable billers and their services**, so that **PayLink can control which bill-payment providers are available**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** an authenticated Admin  
+>    **When** they add a biller with a name, service type, required input fields and an active status  
+>    **Then** the biller is saved and appears in the catalog. ElectroCo, AquaCo and TopUpNet are configured this way, and NetCo is optional.  
+> 2. **Given** an existing biller or service  
+>    **When** the Admin edits its details or required input fields  
+>    **Then** the change is saved, applies to new inquiries and is written to the audit log (see FR-25).  
+> 3. **Given** an active biller or service  
+>    **When** the Admin disables it  
+>    **Then** new inquiries and payments through it are blocked and all historical transactions stay unchanged and viewable.  
+> 4. **Given** a disabled biller or service  
+>    **When** the Admin re-enables it  
+>    **Then** it becomes available for new inquiries and payments again.  
+> 5. **Given** a biller with several services  
+>    **When** the Admin disables one service  
+>    **Then** the biller and its other services stay active.  
+> 6. **Given** the name, service type or a required configuration field is missing  
+>    **When** the Admin submits the biller  
+>    **Then** the system rejects it and saves nothing.  
+> 7. **Given** a biller with the same name already exists  
+>    **When** the Admin tries to add it again  
+>    **Then** the system prevents the duplicate.  
+> 8. **Given** a user who does not have the Admin role  
+>    **When** they try to add, edit or disable a biller  
+>    **Then** the system denies the request.
+
+## **FR-7 \- A customer can see the list of billers and the input fields each requires**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** \#8 (billers and their fields come from configuration, so adding one changes no existing module).  
+> * **User story:** As a **Customer**, I want to **see the available billers and the information each service needs**, so that **I can enter the correct details before a bill inquiry**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** active billers ElectroCo, AquaCo and TopUpNet  
+>    **When** the Customer opens the bill-payment section  
+>    **Then** the system lists them with their services (NetCo too when it is configured and active).  
+> 2. **Given** the Customer selects a biller  
+>    **When** its services load  
+>    **Then** the system shows the required input fields from its configuration: a meter number for electricity and water, and a phone number for mobile top-up.  
+> 3. **Given** a biller with more than one service  
+>    **When** the Customer selects it  
+>    **Then** the Customer chooses a service before the input fields are shown.  
+> 4. **Given** an Admin has changed a biller's input fields or availability  
+>    **When** the Customer opens the list again  
+>    **Then** the system shows the current configuration without a redeploy.  
+> 5. **Given** a disabled biller or service  
+>    **When** the Customer views the list  
+>    **Then** it is not shown as a payment option.  
+> 6. **Given** the Customer has selected a biller that is disabled in the meantime  
+>    **When** they try to continue  
+>    **Then** the system prevents the inquiry and tells them the service is unavailable.  
+> 7. **Given** no active biller exists  
+>    **When** the Customer opens the section  
+>    **Then** the system shows a message that no services are currently available.  
+> 8. **Given** the biller configuration cannot be retrieved  
+>    **When** the Customer opens the section  
+>    **Then** the system shows an error and never a partial list of input fields.
+
+## **FR-8 \- A customer can run a bill inquiry and see the amount, fee and total before paying**
+
+> * **Priority:** Must  
+> * **Related hard case(s):** None directly, because an inquiry happens before a payment is created. Different biller formats relate to \#8.  
+> * **User story:** As a **Customer**, I want to **run a bill inquiry and see the bill amount, service fee and total before I pay**, so that **I know exactly how much will leave my wallet**.
+
+**Acceptance criteria (Given/When/Then)**
+
+> 1. **Given** an ElectroCo meter number whose bill is 350.00 EGP  
+>    **When** the Customer submits the inquiry  
+>    **Then** the system shows a bill amount of 350.00 EGP, a service fee of 2.50 EGP and a total of 352.50 EGP.  
+> 2. **Given** the configured fee rules  
+>    **When** the fee is calculated  
+>    **Then** it is:  
+   * electricity and water: fixed 2.50 EGP;  
+   * mobile top-up: 1.5% of the amount with a minimum of 1.00 EGP (100.00 EGP gives 1.50 EGP, 20.00 EGP gives 1.00 EGP);  
+   * internet: 2.00 EGP up to 200.00 EGP and 4.00 EGP above it (200.00 EGP gives 2.00 EGP, 250.00 EGP gives 4.00 EGP).  
+> 3. **Given** a promotion period is active for the selected biller  
+>    **When** the inquiry is shown  
+>    **Then** the fee is 0.00 EGP and the total equals the bill amount.  
+> 4. **Given** a bill amount below 5.00 EGP or above 10,000.00 EGP, or a total above the Customer's remaining daily limit (5,000.00 EGP basic, 30,000.00 EGP verified)  
+>    **When** the inquiry is submitted  
+>    **Then** the system rejects it with a clear reason.  
+> 5. **Given** a required input field is missing or invalid  
+>    **When** the inquiry is submitted  
+>    **Then** the system rejects it and names the fields to correct.  
+> 6. **Given** the Biller is unreachable or returns an unsuccessful response  
+>    **When** the inquiry is submitted  
+>    **Then** the system shows an inquiry failure message and does not show a successful result.  
+> 7. **Given** the selected biller or service is disabled  
+>    **When** the inquiry is submitted  
+>    **Then** the system prevents it.  
+> 8. **Given** an inquiry has completed successfully  
+>    **When** the Customer reviews the amounts  
+>    **Then** no money has been deducted, no hold or ledger entry exists and no payment has been created.  
+> 9. **Given** fee and limit values  
+>    **When** they are applied  
+>    **Then** they are read from configuration, not hardcoded, and all money uses exact decimal values in EGP with two decimal places.
 
