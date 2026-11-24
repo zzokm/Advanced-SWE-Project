@@ -4,9 +4,9 @@ These rules apply to **every AI agent** working in this repository. Follow them 
 
 ## Source of Truth
 
-- **Project brief**: `docs/PayLink Year Work Project Describition & Detatils.pdf`
-- **Phase 1 task distribution**: `docs/PayLink Phase 1 Task Assignment Distrbution.pdf`
-- If extracted text exists, it may be used for convenience, but the PDFs are the authoritative source.
+- **Project brief**: `Project Context/PayLink Year Work Project - Student Brief.md` (and corresponding PDF)
+- **Phase 1 task distribution**: `Project Context/PayLink_Phase1_Task_Assignment.md` (and corresponding PDF)
+- The digitized Markdown files in `Project Context/` and original PDFs are the authoritative source.
 
 ## Mandatory Agent Operating Rules
 
