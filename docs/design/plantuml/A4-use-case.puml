@@ -1,84 +1,130 @@
 @startuml A4_Use_Case_Diagram
-title PayLink - Use Case Diagram (A4, Draft)
+title PayLink - Use Case Diagram (A4)
 left to right direction
 skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #3A3A3A
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #3A3A3A
+}
 
 actor "Customer" as Customer
 actor "Agent" as Agent
 actor "Admin" as Admin
-actor "Support Employee" as Support
-actor "Biller System" as Biller
-actor "SMS Provider" as SMSProvider
+actor "Support employee" as Support
+actor "Biller" as Biller
+actor "SMS provider" as SMS
 
 rectangle "PayLink System" {
-  (Register account) as UC1
-  (Upgrade verification level) as UC2
-  (View wallet balance and history) as UC3
-  (Top up wallet) as UC4
-  (View billers and required inputs) as UC7
-  (Run bill inquiry) as UC8
-  (Pay bill from wallet) as UC9
-  (View payment status/history) as UC20Cust
-  (Request refund) as UC27
 
-  (Pay on behalf of customer) as UC17
+  rectangle "Accounts and Wallet" {
+    usecase "Register account\n(FR-1)" as UC_Register
+    usecase "Upgrade verification level\n(FR-2)" as UC_Upgrade
+    usecase "Approve verification upgrade\n(FR-2)" as UC_ApproveUpgrade
+    usecase "View wallet balance\nand transaction history\n(FR-3)" as UC_Wallet
+    usecase "Top up wallet\n(simulated card)\n(FR-4)" as UC_TopUpCard
+    usecase "Top up wallet\n(agent cash)\n(FR-4)" as UC_TopUpCash
+  }
 
-  (Manage billers and services) as UC6
-  (Edit fee/limit configuration) as UC24
-  (View daily totals/reports) as UC28
+  rectangle "Billers and Payments" {
+    usecase "View billers and\nrequired inputs\n(FR-7)" as UC_Billers
+    usecase "Run bill inquiry\n(FR-8)" as UC_Inquiry
+    usecase "Pay bill from wallet\n(FR-9 to FR-13)" as UC_Pay
+    usecase "Pay bill on behalf\nof customer\n(FR-17)" as UC_AgentPay
+    usecase "Run fraud checks\n(FR-18, FR-19)" as UC_Fraud
+    usecase "Send notification\n(SMS / push)\n(FR-22, FR-23)" as UC_Notify
+    usecase "Request refund\n(FR-27)" as UC_RefundReq
+  }
 
-  (Search payment by reference) as UC20
-  (View full payment history) as UC20b
-  (Block/Unblock account) as UC21
-  (Approve refund) as UC27b
+  rectangle "Admin tasks" {
+    usecase "Manage billers\nand services\n(FR-6)" as UC_ManageBillers
+    usecase "Edit fee and limit\nconfiguration\n(FR-24)" as UC_Config
+    usecase "View daily totals\nand reports\n(FR-28)" as UC_Totals
+    usecase "View audit log\n(FR-25)" as UC_Audit
+  }
 
-  (Validate bill inquiry) as UC_BillerInquiry
-  (Confirm/Reject payment) as UC_BillerPay
-  (Send settlement file) as UC_Settlement
+  rectangle "Support tasks" {
+    usecase "Search payment by reference\nand view history\n(FR-20)" as UC_Search
+    usecase "Block / unblock account\n(FR-21)" as UC_Block
+    usecase "Approve refund request\n(FR-27)" as UC_RefundApprove
+    usecase "Run reconciliation\n(nightly or manual)\n(FR-26)" as UC_Recon
+    usecase "Review reconciliation\nreport\n(FR-26)" as UC_ReconReport
+  }
 
-  (Send SMS notification) as UC22
-  (Report delivery status) as UC23
+  rectangle "Biller interactions" {
+    usecase "Answer bill inquiry" as UC_BAnswer
+    usecase "Confirm or refuse payment" as UC_BConfirm
+    usecase "Send payment callback\n(TopUpNet, FR-14)" as UC_BCallback
+    usecase "Send settlement file" as UC_BSettle
+  }
 }
 
-Customer --> UC1
-Customer --> UC2
-Customer --> UC3
-Customer --> UC4
-Customer --> UC7
-Customer --> UC8
-Customer --> UC9
-Customer --> UC20Cust
-Customer --> UC27
+' --- Customer ---
+Customer -- UC_Register
+Customer -- UC_Upgrade
+Customer -- UC_Wallet
+Customer -- UC_TopUpCard
+Customer -- UC_Billers
+Customer -- UC_Inquiry
+Customer -- UC_Pay
+Customer -- UC_RefundReq
 
-Agent --> UC17
-Agent --> UC4
+' --- Agent ---
+Agent -- UC_TopUpCash
+Agent -- UC_AgentPay
 
-Admin --> UC6
-Admin --> UC24
-Admin --> UC28
+' --- Admin ---
+Admin -- UC_ApproveUpgrade
+Admin -- UC_ManageBillers
+Admin -- UC_Config
+Admin -- UC_Totals
+Admin -- UC_Audit
 
-Support --> UC20
-Support --> UC20b
-Support --> UC21
-Support --> UC27b
+' --- Support employee ---
+Support -- UC_Search
+Support -- UC_Block
+Support -- UC_RefundApprove
+Support -- UC_Recon
+Support -- UC_ReconReport
 
-Biller --> UC_BillerInquiry
-Biller --> UC_BillerPay
-Biller --> UC_Settlement
+' --- Biller ---
+Biller -- UC_BAnswer
+Biller -- UC_BConfirm
+Biller -- UC_BCallback
+Biller -- UC_BSettle
 
-SMSProvider --> UC22
-SMSProvider --> UC23
+' --- SMS provider ---
+SMS -- UC_Notify
 
-UC9 ..> UC8 : <<include>> inquiry/amount
-UC9 ..> UC22 : <<include>> receipt/notification
-UC17 ..> UC9 : <<include>>
-UC27b ..> UC27 : <<extends>> approval
-UC20 ..> UC20b : <<include>>
+' --- Relationships between use cases ---
+UC_Pay ..> UC_Inquiry : <<include>>
+UC_Pay ..> UC_Fraud : <<include>>
+UC_Pay ..> UC_Notify : <<include>>
+UC_AgentPay ..> UC_Pay : <<include>>
+UC_Inquiry ..> UC_BAnswer : <<include>>
+UC_Pay ..> UC_BConfirm : <<include>>
+UC_Recon ..> UC_BSettle : <<include>>
+UC_ReconReport ..> UC_Recon : <<include>>
 
-note right of UC9
-  Covers FR-9..FR-15 flow:
-  idempotency, hold, state machine,
-  timeout/unknown, callbacks.
+note right of UC_Pay
+  Covers the hold, the payment life cycle,
+  timeout to Unknown and retries
+  (FR-10 to FR-13). Idempotency
+  applies to every pay request.
 end note
 
+note bottom of UC_RefundApprove
+  A refund of a Completed payment is a
+  separate request with compensating
+  ledger entries (decision in D5).
+end note
+
+note bottom of UC_ApproveUpgrade
+  Open decision: Admin or Support
+  employee approves (Decision Log).
+end note
 @enduml
