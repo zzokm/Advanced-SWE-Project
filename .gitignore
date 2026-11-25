@@ -4,3 +4,24 @@
 # Generated PlantUML renders - keep locally, never commit
 docs/design/plantuml/[Pp][Nn][Gg]/
 docs/design/plantuml/**/*.png
+
+# Java & Maven build artifacts
+target/
+*.class
+*.jar
+*.war
+*.nar
+*.ear
+
+# IDEs & Editor metadata
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS & Log files
+*.log
+.DS_Store
+Thumbs.db
