@@ -15,6 +15,13 @@ public class Ledger {
     }
 
     public Balances balances() {
-        return new Balances(BigDecimal.ZERO, BigDecimal.ZERO);
+        return new Balances(sum(Bucket.AVAILABLE), sum(Bucket.HELD));
+    }
+
+    private BigDecimal sum(Bucket bucket) {
+        return lines.stream()
+                .filter(line -> line.bucket() == bucket)
+                .map(line -> line.direction() == Direction.CREDIT ? line.amount() : line.amount().negate())
+                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 }
