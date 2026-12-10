@@ -2,6 +2,22 @@
 
 This checklist consolidates the current Phase 2 ownership table, the team work plan and interface decisions shared in the project chat, and the authoritative student brief. It describes deliverables without reproducing the schedule or deadlines.
 
+**Status snapshot:** 2026-12-11 (Africa/Cairo). Refresh this date whenever the status below is reviewed.
+
+## Keeping this checklist current
+
+AI assistants used to implement or document project work must update this checklist before completing a task whenever their work changes a deliverable, its status, evidence, owner, or blocker. Treat it as a living tracker, not a one-time plan.
+
+For each update:
+
+- Set the status snapshot date to the date the repository and any relevant pull request or CI state were actually checked.
+- Check off only work supported by evidence. Cite the relevant repository path, test/CI result, or pull request, and label open-PR work as pending merge. Do not describe it as done on `main` until merged.
+- Update the member checklist, unassigned/missing work, and final acceptance checklist affected by the change. Add newly discovered requirements or gaps only when supported by the brief or an agreed team decision.
+- For every blocker, state what is blocked, the concrete reason, the person/team that owns the dependency, and what evidence will clear it. If ownership is not known, say it is unassigned instead of guessing.
+- Preserve requirement IDs, hard-case numbers and the brief's acceptance criteria. Do not change ownership or invent a requirement to make the checklist appear complete.
+- Keep the checklist free of schedule dates and deadlines. Record the snapshot date only as status metadata.
+- Log meaningful AI-assisted checklist edits in `docs/prompt-log.md` under the repository's prompt-log rules.
+
 ## How to read the status
 
 - `[x]` means implementation or an artifact is present in the inspected repository or in the identified open pull request. It does not imply that the work is merged or accepted.
@@ -109,7 +125,7 @@ Owns Notifications, Reconciliation, Audit, Support/Admin endpoints, configuratio
 These items are required by the brief or needed for a complete submission, but the shared ownership table/work plan does not give them a clear single owner. The team should assign and record an owner; do not infer ownership from this checklist.
 
 - [ ] **FR-27 refund policy and owner:** define the completed-payment refund request and support approval flow without violating section 2.5 (Completed is final; the listed `Failed → Refunded` transition is for a failed payment). The wallet scope mentions refund, but the payment/refund decision and cross-module owner are not explicit.
-- [ ] **Simple web page or CLI client:** the brief permits either and says backend marks dominate; no owner or implementation is identified.
+- [ ] **Simple web frontend:** the team has selected a web frontend rather than a CLI client, but no owner or implementation is identified. The brief says a simple web page is sufficient and backend marks dominate.
 - [ ] **Performance verification:** demonstrate 100 payments/second sustained for one minute against mock billers and publish the measurement; no owner is named in the shared schedule.
 - [ ] **API and database integration test coverage:** the brief requires both; assign ownership for the end-to-end test harness and repeatable test database setup.
 - [ ] **Schema completeness:** final relational database must have at least 10 tables and repository-stored migrations; the current inspected tree has only `V1__init_schema.sql` and does not yet evidence the final schema count.
@@ -131,7 +147,7 @@ These items are required by the brief or needed for a complete submission, but t
 - [ ] Keep money exact (`BigDecimal`, never floating point), ledger-derived, and idempotent. Preserve payment state rules and never release funds while an outcome is Unknown.
 - [ ] Put the section 2.6 fees, limits, commission, velocity, timeout, retries and rounding values in configuration as required.
 - [ ] Provide at least 20 REST endpoints documented with OpenAPI and one asynchronous flow.
-- [ ] Provide a simple CLI or webpage if selected by the team; either is sufficient under the brief.
+- [ ] Provide a simple web frontend. The team selected a frontend rather than a CLI client; keep it focused on demonstrating the backend flows.
 
 ### Architecture, database, and integration change
 
