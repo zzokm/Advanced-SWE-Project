@@ -44,7 +44,7 @@ public class WalletService implements WalletOperations {
     @Transactional(readOnly = true)
     public Balances getBalances(UUID walletId) {
         if (!wallets.existsById(walletId)) {
-            throw new IllegalArgumentException("Wallet not found: " + walletId);
+            throw new WalletNotFoundException(walletId);
         }
         return balancesOf(walletId);
     }
@@ -156,7 +156,7 @@ public class WalletService implements WalletOperations {
 
     private void lockWallet(UUID walletId) {
         wallets.findByIdForUpdate(walletId)
-                .orElseThrow(() -> new IllegalArgumentException("Wallet not found: " + walletId));
+                .orElseThrow(() -> new WalletNotFoundException(walletId));
     }
 
     private HoldEntity findHoldForUpdate(UUID paymentId) {
