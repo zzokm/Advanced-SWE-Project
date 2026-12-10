@@ -5,6 +5,7 @@ import com.paylink.accounts.persistence.CustomerRepository;
 import com.paylink.accounts.persistence.WalletEntity;
 import com.paylink.accounts.persistence.WalletRepository;
 import java.util.regex.Pattern;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,8 +33,14 @@ public class CustomerService {
         if (customers.existsByPhone(cleanPhone)) {
             throw new DuplicatePhoneException(cleanPhone);
         }
-        CustomerEntity customer =
-                customers.save(new CustomerEntity(cleanName, cleanPhone, cleanEmail));
+        CustomerEntity customer;
+        try {
+            // Flush now so a concurrent registration that lost the race is reported as a
+            // duplicate instead of surfacing as a database error at commit time.
+            customer = customers.saveAndFlush(new CustomerEntity(cleanName, cleanPhone, cleanEmail));
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicatePhoneException(cleanPhone);
+        }
         WalletEntity wallet = wallets.save(new WalletEntity(customer.getId(), "CUSTOMER"));
         return new RegisteredCustomer(
                 customer.getId(), wallet.getId(), customer.getVerificationLevel());
