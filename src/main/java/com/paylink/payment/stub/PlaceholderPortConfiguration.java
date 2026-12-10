@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Configuration;
 /**
  * TEMPORARY placeholders for ports owned by other modules.
  *
- * <p>The payment API cannot start until the Fees, Fraud and Biller Integration modules provide
- * these three ports. This configuration keeps the branch runnable with predictable behaviour:
+ * <p>The payment API cannot start until the Fees and Biller Integration modules provide these
+ * two ports. This configuration keeps the branch runnable with predictable behaviour:
  *
  * <ul>
  *   <li>fee = 0.00 (the real fee rules in section 2.6 are owned by the Fees module)
