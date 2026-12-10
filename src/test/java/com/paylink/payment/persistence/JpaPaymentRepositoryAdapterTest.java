@@ -45,6 +45,22 @@ class JpaPaymentRepositoryAdapterTest {
         assertThat(byKey.getNextRetryAt())
                 .isEqualTo(OffsetDateTime.parse("2026-12-10T10:01:00Z"));
         assertThat(byId.getStatus()).isEqualTo(PaymentStatus.UNKNOWN);
+
+        assertThat(payments.findDueUnknown(OffsetDateTime.parse("2026-12-10T10:02:00Z"), 10))
+                .extracting(Payment::getId)
+                .containsExactly(PAYMENT_ID);
+        assertThat(payments.findDueUnknown(OffsetDateTime.parse("2026-12-10T10:00:00Z"), 10))
+                .isEmpty();
+        assertThat(
+                        payments.countByCustomerSince(
+                                UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+                                OffsetDateTime.parse("2026-12-10T09:59:00Z")))
+                .isEqualTo(1);
+        assertThat(
+                        payments.countByCustomerSince(
+                                UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+                                OffsetDateTime.parse("2026-12-10T10:00:01Z")))
+                .isZero();
     }
 
     private Payment payment() {

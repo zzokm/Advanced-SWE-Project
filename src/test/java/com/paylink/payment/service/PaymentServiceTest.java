@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -142,6 +143,79 @@ class PaymentServiceTest {
         assertThat(biller.submitCalls.get()).isEqualTo(callsAfterInitiate);
     }
 
+    @Test
+    void schedulerRetriesADueUnknownPaymentAndCompletesIt() {
+        Payment unknown = dueUnknownPayment();
+        repo.save(unknown);
+        biller.next = BillerPaymentResult.confirmed("EXT-RETRY");
+
+        int processed = service.retryDueUnknown(10);
+
+        assertThat(processed).isEqualTo(1);
+        assertThat(repo.findById(unknown.getId()).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.COMPLETED);
+        assertThat(wallet.chargeCalls.get()).isEqualTo(1);
+        assertThat(biller.submitCalls.get()).isEqualTo(1);
+    }
+
+    @Test
+    void schedulerLeavesAPaymentThatIsNotDueYet() {
+        Payment unknown = dueUnknownPayment();
+        repo.save(unknown);
+        Payment notDue =
+                Payment.rehydrate(
+                        UUID.randomUUID(),
+                        "PAY-NOT-DUE",
+                        "idem-not-due",
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        null,
+                        new BigDecimal("100.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("100.00"),
+                        PaymentStatus.UNKNOWN,
+                        null,
+                        null,
+                        1,
+                        OffsetDateTime.now(clock).plusMinutes(5),
+                        OffsetDateTime.now(clock).minusMinutes(1),
+                        OffsetDateTime.now(clock).minusMinutes(1));
+        repo.save(notDue);
+        biller.next = BillerPaymentResult.confirmed("EXT-RETRY");
+
+        int processed = service.retryDueUnknown(10);
+
+        assertThat(processed).isEqualTo(1);
+        assertThat(repo.findById(notDue.getId()).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.UNKNOWN);
+        assertThat(biller.submitCalls.get()).isEqualTo(1);
+    }
+
+    private Payment dueUnknownPayment() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return Payment.rehydrate(
+                UUID.randomUUID(),
+                "PAY-DUE",
+                "idem-due",
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                new BigDecimal("100.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("100.00"),
+                PaymentStatus.UNKNOWN,
+                null,
+                null,
+                1,
+                now.minusMinutes(1),
+                now.minusMinutes(5),
+                now.minusMinutes(5));
+    }
+
     private PaymentCommand command(String key, String amount) {
         return new PaymentCommand(
                 UUID.randomUUID(),
@@ -184,6 +258,26 @@ class PaymentServiceTest {
             byId.put(payment.getId(), payment);
             byKey.put(payment.getIdempotencyKey(), payment.getId());
             return payment;
+        }
+
+        @Override
+        public List<Payment> findDueUnknown(OffsetDateTime now, int limit) {
+            return byId.values().stream()
+                    .filter(payment -> payment.getStatus() == PaymentStatus.UNKNOWN)
+                    .filter(
+                            payment ->
+                                    payment.getNextRetryAt() != null
+                                            && !payment.getNextRetryAt().isAfter(now))
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public long countByCustomerSince(UUID customerId, OffsetDateTime since) {
+            return byId.values().stream()
+                    .filter(payment -> customerId.equals(payment.getCustomerId()))
+                    .filter(payment -> payment.getCreatedAt().isAfter(since))
+                    .count();
         }
     }
 

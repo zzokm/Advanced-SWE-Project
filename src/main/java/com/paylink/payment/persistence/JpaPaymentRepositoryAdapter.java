@@ -1,11 +1,15 @@
 package com.paylink.payment.persistence;
 
 import com.paylink.payment.domain.Payment;
+import com.paylink.payment.domain.PaymentStatus;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import com.paylink.payment.port.PaymentWriteConflictException;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /** Stores payments in PostgreSQL through Spring Data JPA. */
@@ -40,6 +44,21 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepositoryPort {
                     "Payment key or reference already exists: " + payment.getIdempotencyKey(), e);
         }
         return payment;
+    }
+
+    @Override
+    public List<Payment> findDueUnknown(OffsetDateTime now, int limit) {
+        return repository
+                .findByStateAndNextRetryAtLessThanEqualOrderByNextRetryAt(
+                        PaymentStatus.UNKNOWN, now, PageRequest.of(0, Math.max(1, limit)))
+                .stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countByCustomerSince(UUID customerId, OffsetDateTime since) {
+        return repository.countByCustomerIdAndCreatedAtAfter(customerId, since);
     }
 
     private void copy(Payment payment, PaymentEntity entity) {

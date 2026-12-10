@@ -24,6 +24,15 @@ spring:
 paylink:
   ports:
     stubs-enabled: true
+  payment:
+    retry-scheduler-enabled: true
+    retry-scan-ms: 30000
+    retry-batch-size: 50
+  fraud:
+    velocity:
+      max-payments: 5
+      window-seconds: 60
+      block-minutes: 10
 
 springdoc:
   api-docs:

@@ -1,0 +1,75 @@
+package com.paylink.fraud;
+
+import com.paylink.fraud.persistence.AccountBlockEntity;
+import com.paylink.fraud.persistence.AccountBlockRepository;
+import com.paylink.payment.port.FraudCheckPort;
+import com.paylink.payment.port.PaymentRepositoryPort;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * Velocity rule from section 2.6 / FR-19: more than 5 payments in 60 seconds from one account
+ * blocks it for 10 minutes. The numbers come from configuration, not from code.
+ *
+ * <p>Only the velocity rule is implemented here. Daily and single-payment limits are separate
+ * checks.
+ */
+@Service
+public class VelocityFraudCheck implements FraudCheckPort {
+
+    private final PaymentRepositoryPort payments;
+    private final AccountBlockRepository blocks;
+    private final Clock clock;
+    private final int maxPayments;
+    private final int windowSeconds;
+    private final int blockMinutes;
+
+    public VelocityFraudCheck(
+            PaymentRepositoryPort payments,
+            AccountBlockRepository blocks,
+            Clock clock,
+            @Value("${paylink.fraud.velocity.max-payments:5}") int maxPayments,
+            @Value("${paylink.fraud.velocity.window-seconds:60}") int windowSeconds,
+            @Value("${paylink.fraud.velocity.block-minutes:10}") int blockMinutes) {
+        this.payments = payments;
+        this.blocks = blocks;
+        this.clock = clock;
+        this.maxPayments = maxPayments;
+        this.windowSeconds = windowSeconds;
+        this.blockMinutes = blockMinutes;
+    }
+
+    @Override
+    public FraudDecision evaluate(UUID customerId, UUID walletId, BigDecimal totalAmount) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Optional<AccountBlockEntity> existing = blocks.findById(customerId);
+        if (existing.isPresent() && existing.get().getBlockedUntil().isAfter(now)) {
+            return FraudDecision.block(
+                    "Account is blocked until "
+                            + existing.get().getBlockedUntil()
+                            + ": "
+                            + existing.get().getReason());
+        }
+        existing.ifPresent(blocks::delete);
+
+        long recent = payments.countByCustomerSince(customerId, now.minusSeconds(windowSeconds));
+        if (recent > maxPayments) {
+            OffsetDateTime until = now.plusMinutes(blockMinutes);
+            String reason =
+                    "More than "
+                            + maxPayments
+                            + " payments in "
+                            + windowSeconds
+                            + " seconds (FR-19)";
+            blocks.save(new AccountBlockEntity(customerId, until, reason));
+            return FraudDecision.block(
+                    "Too many payments in a short time. Account blocked until " + until + ".");
+        }
+        return FraudDecision.allow();
+    }
+}

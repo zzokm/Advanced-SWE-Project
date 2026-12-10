@@ -20,6 +20,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Member B (Joy) payment orchestration skeleton.
@@ -30,6 +32,7 @@ import java.util.UUID;
  */
 public class PaymentService {
 
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
     private static final List<Integer> RETRY_MINUTES = List.of(1, 5, 15);
 
     private final PaymentRepositoryPort payments;
@@ -99,7 +102,7 @@ public class PaymentService {
         FraudDecision decision = fraud.evaluate(command.customerId(), command.walletId(), total);
         if (!decision.allowed()) {
             payment.transitionTo(PaymentStatus.REJECTED, decision.reason());
-            return toResult(payments.save(payment), "Payment rejected");
+            return toResult(payments.save(payment), decision.reason());
         }
 
         HoldResult holdResult = wallet.hold(command.walletId(), payment.getId(), total);
@@ -178,6 +181,28 @@ public class PaymentService {
             return toResult(payments.save(payment), "Still unknown after retry");
         }
         return applyBillerResult(paymentId, result);
+    }
+
+    /**
+     * Retries every UNKNOWN payment whose 1/5/15 minute retry time has arrived. Called by the
+     * scheduler; returns how many payments were processed.
+     */
+    public int retryDueUnknown(int limit) {
+        if (limit <= 0) {
+            return 0;
+        }
+        List<Payment> due = payments.findDueUnknown(OffsetDateTime.now(clock), limit);
+        int processed = 0;
+        for (Payment payment : due) {
+            try {
+                retryUnknown(payment.getId());
+                processed++;
+            } catch (RuntimeException e) {
+                // One broken payment must not stop the other retries.
+                log.warn("Retry failed for payment {}", payment.getId(), e);
+            }
+        }
+        return processed;
     }
 
     /** Called when reconciliation/support confirms biller did not receive payment. */

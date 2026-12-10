@@ -9,9 +9,11 @@ import com.paylink.payment.service.PaymentService;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** Wires the payment service to its persistence adapter, wallet and outbound ports. */
 @Configuration
+@EnableScheduling
 public class PaymentConfiguration {
 
     @Bean

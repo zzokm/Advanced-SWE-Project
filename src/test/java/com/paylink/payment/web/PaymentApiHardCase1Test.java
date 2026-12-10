@@ -43,7 +43,7 @@ class PaymentApiHardCase1Test {
                 "TOP_UP",
                 "seed-" + UUID.randomUUID());
         String key = "hc1-" + UUID.randomUUID();
-        String body = body(customer);
+        String body = body(customer, "100.00");
 
         MvcResult first = postPayment(key, body);
         MvcResult second = postPayment(key, body);
@@ -68,8 +68,37 @@ class PaymentApiHardCase1Test {
         assertThat(charges).isEqualTo(1);
     }
 
-    private MvcResult postPayment(String key, String body) throws Exception {
-        return mvc.perform(
+    @Test
+    void sixthPaymentInOneMinuteIsRejectedByTheVelocityRule() throws Exception {
+        RegisteredCustomer customer = customers.register("Velocity Case", uniquePhone(), null);
+        wallet.credit(
+                customer.walletId(),
+                new BigDecimal("1000.00"),
+                "TOP_UP",
+                "seed-" + UUID.randomUUID());
+
+        for (int i = 1; i <= 5; i++) {
+            MvcResult result =
+                    postPayment("vel-" + UUID.randomUUID(), body(customer, "100.00"));
+            assertThat(
+                            json.readTree(result.getResponse().getContentAsString())
+                                    .get("status")
+                                    .asText())
+                    .isEqualTo("COMPLETED");
+        }
+
+        MvcResult sixth = postPayment("vel-" + UUID.randomUUID(), body(customer, "10.00"));
+        JsonNode sixthBody = json.readTree(sixth.getResponse().getContentAsString());
+
+        assertThat(sixthBody.get("status").asText()).isEqualTo("REJECTED");
+        assertThat(sixthBody.get("message").asText()).contains("Too many payments");
+
+        Balances balances = wallet.getBalances(customer.walletId());
+        assertThat(balances.available()).isEqualByComparingTo("500.00");
+        assertThat(balances.held()).isEqualByComparingTo("0.00");
+    }
+
+    private MvcResult postPayment(String key, String body) throws Exception {        return mvc.perform(
                         post("/api/v1/payments")
                                 .header("Idempotency-Key", key)
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -78,14 +107,14 @@ class PaymentApiHardCase1Test {
                 .andReturn();
     }
 
-    private String body(RegisteredCustomer customer) throws Exception {
+    private String body(RegisteredCustomer customer, String amount) throws Exception {
         return json.writeValueAsString(
                 Map.of(
                         "customerId", customer.customerId().toString(),
                         "walletId", customer.walletId().toString(),
                         "billerId", UUID.randomUUID().toString(),
                         "serviceId", UUID.randomUUID().toString(),
-                        "billAmount", "100.00"));
+                        "billAmount", amount));
     }
 
     private String uniquePhone() {
