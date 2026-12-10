@@ -12,6 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 /** One append-only ledger line. Lines are never updated or deleted. */
@@ -58,6 +59,9 @@ public class LedgerEntryEntity {
 
     @Column(name = "correlation_id")
     private String correlationId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt = Instant.now();
 
     protected LedgerEntryEntity() {}
 
@@ -112,5 +116,17 @@ public class LedgerEntryEntity {
 
     public String getCorrelationId() {
         return correlationId;
+    }
+
+    public UUID getPaymentId() {
+        return paymentId;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 }
