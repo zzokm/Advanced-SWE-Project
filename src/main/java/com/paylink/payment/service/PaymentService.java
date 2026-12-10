@@ -12,6 +12,7 @@ import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.FraudCheckPort;
 import com.paylink.payment.port.FraudCheckPort.FraudDecision;
 import com.paylink.payment.port.PaymentRepositoryPort;
+import com.paylink.payment.port.PaymentWriteConflictException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -82,7 +83,18 @@ public class PaymentService {
                 total,
                 PaymentStatus.INITIATED,
                 OffsetDateTime.now(clock));
-        payment = payments.save(payment);
+        try {
+            payment = payments.save(payment);
+        } catch (PaymentWriteConflictException e) {
+            // Two requests with the same key raced. The winner is already stored; replay its
+            // result instead of charging twice (hard case #1).
+            Payment winner = payments.findByIdempotencyKey(command.idempotencyKey()).orElseThrow(() -> e);
+            if (!sameRequest(winner, command)) {
+                throw new IdempotencyConflictException(
+                        "Idempotency key reused with different payload: " + command.idempotencyKey());
+            }
+            return toResult(winner, "Idempotent replay");
+        }
 
         FraudDecision decision = fraud.evaluate(command.customerId(), command.walletId(), total);
         if (!decision.allowed()) {
@@ -136,7 +148,15 @@ public class PaymentService {
             default -> throw new IllegalArgumentException("Unsupported biller result: " + result.status());
         }
 
-        return toResult(payments.save(payment), "Biller result applied");
+        return toResult(payments.save(payment), messageFor(payment));
+    }
+
+    private String messageFor(Payment payment) {
+        return switch (payment.getStatus()) {
+            case COMPLETED -> "Payment completed";
+            case UNKNOWN -> "Biller did not answer; payment is being processed and money stays held";
+            default -> "Biller result applied";
+        };
     }
 
     /** Retry an UNKNOWN payment (max 3 attempts at 1,5,15 minutes). */
@@ -191,8 +211,7 @@ public class PaymentService {
     }
 
     private Payment get(UUID paymentId) {
-        return payments.findById(paymentId)
-                .orElseThrow(() -> new IllegalArgumentException("Payment not found: " + paymentId));
+        return payments.findById(paymentId).orElseThrow(() -> new PaymentNotFoundException(paymentId));
     }
 
     private boolean sameRequest(Payment payment, PaymentCommand command) {

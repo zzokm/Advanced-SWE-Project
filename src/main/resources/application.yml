@@ -19,6 +19,18 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration
 
+# TEMPORARY: placeholders for the Fees, Fraud and Biller Integration ports that other
+# modules own. Set to false (and delete com.paylink.payment.stub) when the real adapters land.
+paylink:
+  ports:
+    stubs-enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
 server:
   port: 8080
 

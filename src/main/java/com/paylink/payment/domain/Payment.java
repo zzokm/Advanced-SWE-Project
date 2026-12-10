@@ -57,6 +57,54 @@ public class Payment {
         this.updatedAt = createdAt;
     }
 
+    /**
+     * Rebuilds a payment from storage without replaying the state machine.
+     *
+     * <p>This is the only way to restore a payment that is already in a later state. It is used by
+     * the persistence adapter; business code must use {@link #transitionTo(PaymentStatus, String)}.
+     */
+    public static Payment rehydrate(
+            UUID id,
+            String reference,
+            String idempotencyKey,
+            UUID customerId,
+            UUID walletId,
+            UUID billerId,
+            UUID serviceId,
+            UUID agentId,
+            BigDecimal billAmount,
+            BigDecimal feeAmount,
+            BigDecimal totalAmount,
+            PaymentStatus status,
+            String failureReason,
+            String billerExternalRef,
+            int retryCount,
+            OffsetDateTime nextRetryAt,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
+        Payment payment =
+                new Payment(
+                        id,
+                        reference,
+                        idempotencyKey,
+                        customerId,
+                        walletId,
+                        billerId,
+                        serviceId,
+                        agentId,
+                        billAmount,
+                        feeAmount,
+                        totalAmount,
+                        status,
+                        createdAt);
+        payment.failureReason = failureReason;
+        payment.billerExternalRef = billerExternalRef;
+        payment.retryCount = retryCount;
+        payment.nextRetryAt = nextRetryAt;
+        payment.updatedAt = updatedAt == null ? createdAt : updatedAt;
+        return payment;
+    }
+
     public void transitionTo(PaymentStatus next, String reason) {
         PaymentStateMachine.transition(this.status, next, reason);
         this.status = next;
