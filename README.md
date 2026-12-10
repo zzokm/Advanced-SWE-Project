@@ -72,6 +72,7 @@ Because the Biller Catalog API is not merged yet, paying a bill against PostgreS
 | Architecture (B1) | `docs/design/architecture/B1-architecture.md` |
 | Diagrams (PlantUML sources) | `docs/design/plantuml/` |
 | Prompt log | `docs/prompt-log.md` |
+| Phase 2 report draft | `docs/report/phase-2-report.md` |
 | Project brief and task distribution | `Project Context/` |
 
 ## Tech Stack
