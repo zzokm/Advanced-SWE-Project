@@ -1,0 +1,134 @@
+package com.paylink.biller.integration.electroco;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.paylink.biller.integration.BillerGateway;
+import com.paylink.biller.integration.BillerTimeoutException;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Map;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.concurrent.TimeoutException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+@Component
+@EnableConfigurationProperties(ElectroCoProperties.class)
+public class ElectroCoGateway implements BillerGateway {
+    private final RestClient client;
+    private final ElectroCoProperties properties;
+    private final HttpClient httpClient;
+    private final ObjectMapper mapper;
+
+    public ElectroCoGateway(RestClient.Builder builder, ElectroCoProperties properties, ObjectMapper mapper) {
+        this.client = builder.baseUrl(properties.baseUrl().toString()).build();
+        this.properties = properties;
+        this.mapper = mapper;
+        this.httpClient = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
+    }
+
+    @Override public String billerCode() { return "ELECTROCO"; }
+    @Override public Duration timeout() { return properties.timeout(); }
+
+    @Override
+    public InquiryResult inquire(Map<String, String> customerInput) {
+        String meterNumber = required(customerInput, "meterNumber");
+        ElectroInquiry result = request("/api/inquiries", Map.of("meterNumber", meterNumber), ElectroInquiry.class);
+        return new InquiryResult(billerCode(), result.billerReference(), result.amount(), result.currency(), result.description());
+    }
+
+    @Override
+    public PaymentResult pay(String paymentReference, BigDecimal amount, Map<String, String> customerInput) {
+        ElectroPayment result = request("/api/payments",
+                Map.of("paymentReference", paymentReference, "amount", amount, "meterNumber", required(customerInput, "meterNumber")),
+                ElectroPayment.class);
+        return new PaymentResult(billerCode(), paymentReference, mapStatus(result.status()), result.externalReference(), result.reason());
+    }
+
+    @Override
+    public PaymentStatus queryStatus(String paymentReference) {
+        try {
+            ElectroPayment result = read(send("GET", "/api/payments/" + paymentReference, null), ElectroPayment.class);
+            return mapStatus(result.status());
+        } catch (RuntimeException ex) {
+            if (isTimeout(ex)) throw new BillerTimeoutException(billerCode(), ex);
+            throw ex;
+        }
+    }
+
+    private <T> T request(String path, Object body, Class<T> responseType) {
+        try {
+            return read(send("POST", path, write(body)), responseType);
+        } catch (RuntimeException ex) {
+            if (isTimeout(ex)) throw new BillerTimeoutException(billerCode(), ex);
+            throw ex;
+        }
+    }
+
+    private <T> T read(String json, Class<T> type) {
+        try {
+            return mapper.readValue(json, type);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("Invalid response from " + billerCode(), ex);
+        }
+    }
+
+    private String write(Object body) {
+        try {
+            return mapper.writeValueAsString(body);
+        } catch (java.io.IOException ex) {
+            throw new IllegalArgumentException("Could not encode biller request", ex);
+        }
+    }
+
+    private String send(String method, String path, String body) {
+        try {
+            var builder = HttpRequest.newBuilder(URI.create(properties.baseUrl() + path)).timeout(timeout());
+            if ("POST".equals(method)) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+            else builder.GET();
+            var response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("Biller returned HTTP " + response.statusCode());
+            }
+            return response.body();
+        } catch (java.net.http.HttpTimeoutException ex) {
+            throw new BillerTimeoutException(billerCode(), ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while calling " + billerCode(), ex);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("Could not call " + billerCode(), ex);
+        }
+    }
+
+    private static boolean isTimeout(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TimeoutException || cause instanceof java.net.http.HttpTimeoutException) return true;
+        }
+        return false;
+    }
+
+    private static String required(Map<String, String> input, String field) {
+        String value = input.get(field);
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("Missing required biller input: " + field);
+        return value;
+    }
+
+    private static PaymentStatus mapStatus(String status) {
+        return switch (status.toUpperCase()) {
+            case "PAID", "COMPLETED", "SUCCESS" -> PaymentStatus.COMPLETED;
+            case "FAILED", "REJECTED" -> PaymentStatus.FAILED;
+            case "ACCEPTED", "PENDING" -> PaymentStatus.ACCEPTED;
+            default -> PaymentStatus.UNKNOWN;
+        };
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ElectroInquiry(String billerReference, BigDecimal amount, String currency, String description) { }
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ElectroPayment(String status, String externalReference, String reason) { }
+}
