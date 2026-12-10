@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /** Money reserved for one payment. Status moves ACTIVE to RELEASED or CAPTURED, once. */
@@ -34,12 +35,22 @@ public class HoldEntity {
     @Column(nullable = false)
     private String status = ACTIVE;
 
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "released_at")
+    private OffsetDateTime releasedAt;
+
+    @Column(name = "captured_at")
+    private OffsetDateTime capturedAt;
+
     protected HoldEntity() {}
 
     public HoldEntity(UUID walletId, UUID paymentId, BigDecimal amount) {
         this.walletId = walletId;
         this.paymentId = paymentId;
         this.amount = amount;
+        this.createdAt = OffsetDateTime.now();
     }
 
     public UUID getId() {
@@ -62,11 +73,21 @@ public class HoldEntity {
         return status;
     }
 
+    public OffsetDateTime getReleasedAt() {
+        return releasedAt;
+    }
+
+    public OffsetDateTime getCapturedAt() {
+        return capturedAt;
+    }
+
     public void markReleased() {
         this.status = RELEASED;
+        this.releasedAt = OffsetDateTime.now();
     }
 
     public void markCaptured() {
         this.status = CAPTURED;
+        this.capturedAt = OffsetDateTime.now();
     }
 }
