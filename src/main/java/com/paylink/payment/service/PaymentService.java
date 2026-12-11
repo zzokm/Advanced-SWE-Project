@@ -1,0 +1,350 @@
+package com.paylink.payment.service;
+
+import com.paylink.accounts.api.HoldResult;
+import com.paylink.accounts.api.WalletOperations;
+import com.paylink.payment.api.BillInquiryCommand;
+import com.paylink.payment.api.BillInquiryResult;
+import com.paylink.payment.api.PaymentCommand;
+import com.paylink.payment.api.PaymentResult;
+import com.paylink.payment.domain.Payment;
+import com.paylink.payment.domain.PaymentStatus;
+import com.paylink.payment.port.BillInquiryPort;
+import com.paylink.payment.port.BillerGatewayPort;
+import com.paylink.payment.port.BillerGatewayPort.BillerPaymentResult;
+import com.paylink.payment.port.FeeCalculationPort;
+import com.paylink.payment.port.FraudCheckPort;
+import com.paylink.payment.port.FraudCheckPort.FraudDecision;
+import com.paylink.payment.port.FraudContext;
+import com.paylink.payment.port.PaymentLimitPort;
+import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
+import com.paylink.payment.port.PaymentRepositoryPort;
+import com.paylink.payment.port.PaymentWriteConflictException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Payment orchestration.
+ *
+ * <p>Implements the safe core flow: bill inquiry, idempotency, limits, fraud check, hold, biller
+ * call, timeout->UNKNOWN, and failure refund. It uses ports so biller/fee/fraud implementations
+ * can be plugged in by other team members.
+ */
+public class PaymentService {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+    private static final List<Integer> RETRY_MINUTES = List.of(1, 5, 15);
+
+    private final PaymentRepositoryPort payments;
+    private final WalletOperations wallet;
+    private final FraudCheckPort fraud;
+    private final FeeCalculationPort fees;
+    private final BillerGatewayPort billerGateway;
+    private final BillInquiryPort billInquiry;
+    private final PaymentLimitPort limits;
+    private final Clock clock;
+
+    public PaymentService(
+            PaymentRepositoryPort payments,
+            WalletOperations wallet,
+            FraudCheckPort fraud,
+            FeeCalculationPort fees,
+            BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
+            Clock clock) {
+        this.payments = Objects.requireNonNull(payments, "payments");
+        this.wallet = Objects.requireNonNull(wallet, "wallet");
+        this.fraud = Objects.requireNonNull(fraud, "fraud");
+        this.fees = Objects.requireNonNull(fees, "fees");
+        this.billerGateway = Objects.requireNonNull(billerGateway, "billerGateway");
+        this.billInquiry = Objects.requireNonNull(billInquiry, "billInquiry");
+        this.limits = Objects.requireNonNull(limits, "limits");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    public PaymentResult initiate(PaymentCommand command) {
+        validate(command);
+        Payment existing = payments.findByIdempotencyKey(command.idempotencyKey()).orElse(null);
+        if (existing != null) {
+            if (!sameRequest(existing, command)) {
+                throw new IdempotencyConflictException(
+                        "Idempotency key reused with different payload: " + command.idempotencyKey());
+            }
+            return toResult(existing, "Idempotent replay");
+        }
+
+        BigDecimal billAmount = money(command.billAmount());
+        BigDecimal feeAmount = money(fees.calculateFee(command.billerId(), command.serviceId(), billAmount));
+        BigDecimal total = money(billAmount.add(feeAmount));
+
+        Payment payment = new Payment(
+                UUID.randomUUID(),
+                "PAY-" + UUID.randomUUID(),
+                command.idempotencyKey(),
+                command.customerId(),
+                command.walletId(),
+                command.billerId(),
+                command.serviceId(),
+                command.agentId(),
+                billAmount,
+                feeAmount,
+                total,
+                PaymentStatus.INITIATED,
+                OffsetDateTime.now(clock));
+        try {
+            payment = payments.save(payment);
+        } catch (PaymentWriteConflictException e) {
+            // Two requests with the same key raced. The winner is already stored; replay its
+            // result instead of charging twice (hard case #1).
+            Payment winner = payments.findByIdempotencyKey(command.idempotencyKey()).orElseThrow(() -> e);
+            if (!sameRequest(winner, command)) {
+                throw new IdempotencyConflictException(
+                        "Idempotency key reused with different payload: " + command.idempotencyKey());
+            }
+            return toResult(winner, "Idempotent replay");
+        }
+
+        FraudDecision decision =
+                fraud.evaluate(
+                        new FraudContext(
+                                command.customerId(),
+                                command.walletId(),
+                                payment.getId(),
+                                billAmount,
+                                total));
+        if (!decision.allowed()) {
+            payment.transitionTo(PaymentStatus.REJECTED, decision.reason());
+            return toResult(payments.save(payment), decision.reason());
+        }
+
+        HoldResult holdResult = wallet.hold(command.walletId(), payment.getId(), total);
+        if (holdResult == HoldResult.INSUFFICIENT_FUNDS) {
+            payment.transitionTo(PaymentStatus.REJECTED, "INSUFFICIENT_FUNDS");
+            return toResult(payments.save(payment), "Insufficient funds");
+        }
+
+        payment.transitionTo(PaymentStatus.FUNDS_HELD, "Funds held");
+        payment.transitionTo(PaymentStatus.SENT_TO_BILLER, "Submitted to biller");
+        payments.save(payment);
+
+        BillerPaymentResult billerResult =
+                billerGateway.submitPayment(command.billerId(), payment.getReference(), total);
+        return applyBillerResult(payment.getId(), billerResult);
+    }
+
+    /**
+     * Bill inquiry (FR-8): shows the bill, the fee and the total without moving money. No payment,
+     * hold or ledger entry is created. Limits are checked here so the customer learns about a
+     * rejection before paying.
+     */
+    public BillInquiryResult inquire(BillInquiryCommand command) {
+        validateInquiry(command);
+        BillInquiryPort.InquiryResult answer =
+                billInquiry.inquire(
+                        command.billerId(), command.serviceId(), command.customerReference());
+        if (!answer.available()) {
+            throw new BillInquiryFailedException(answer.reason());
+        }
+        BigDecimal billAmount = money(answer.billAmount());
+        BigDecimal feeAmount =
+                money(fees.calculateFee(command.billerId(), command.serviceId(), billAmount));
+        BigDecimal total = money(billAmount.add(feeAmount));
+
+        limits.violation(
+                        new LimitCheck(command.customerId(), null, billAmount, total))
+                .ifPresent(
+                        reason -> {
+                            throw new BillInquiryRejectedException(reason);
+                        });
+
+        return new BillInquiryResult(
+                command.billerId(),
+                command.serviceId(),
+                command.customerReference(),
+                billAmount,
+                feeAmount,
+                total,
+                money(limits.remainingDailyLimit(command.customerId()).subtract(total)));
+    }
+
+    public PaymentResult applyBillerResult(UUID paymentId, BillerPaymentResult result) {
+        Payment payment = get(paymentId);
+        if (payment.getStatus().isTerminal()) {
+            return toResult(payment, "Payment already final");
+        }
+
+        switch (result.status()) {
+            case CONFIRMED -> {
+                if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER || payment.getStatus() == PaymentStatus.UNKNOWN) {
+                    wallet.charge(payment.getId());
+                    payment.markBillerExternalRef(result.externalReference());
+                    payment.clearRetry();
+                    payment.transitionTo(PaymentStatus.COMPLETED, "Biller confirmed");
+                }
+            }
+            case REFUSED -> {
+                if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER || payment.getStatus() == PaymentStatus.UNKNOWN) {
+                    payment.clearRetry();
+                    payment.transitionTo(PaymentStatus.FAILED, result.reason() == null ? "Biller refused" : result.reason());
+                    refundFailedPayment(payment);
+                }
+            }
+            case TIMEOUT -> {
+                if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER) {
+                    payment.transitionTo(PaymentStatus.UNKNOWN, "Biller timeout - pending confirmation");
+                    scheduleNextRetry(payment);
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported biller result: " + result.status());
+        }
+
+        return toResult(payments.save(payment), messageFor(payment));
+    }
+
+    private String messageFor(Payment payment) {
+        return switch (payment.getStatus()) {
+            case COMPLETED -> "Payment completed";
+            case UNKNOWN -> "Biller did not answer; payment is being processed and money stays held";
+            default -> "Biller result applied";
+        };
+    }
+
+    /** Retry an UNKNOWN payment (max 3 attempts at 1,5,15 minutes). */
+    public PaymentResult retryUnknown(UUID paymentId) {
+        Payment payment = get(paymentId);
+        if (payment.getStatus() != PaymentStatus.UNKNOWN) {
+            return toResult(payment, "Payment not UNKNOWN");
+        }
+        if (payment.getRetryCount() >= RETRY_MINUTES.size()) {
+            return toResult(payment, "Retry limit reached; waiting for reconciliation");
+        }
+        if (payment.getNextRetryAt() != null && OffsetDateTime.now(clock).isBefore(payment.getNextRetryAt())) {
+            return toResult(payment, "Retry not due yet");
+        }
+
+        BillerPaymentResult result = billerGateway.submitPayment(payment.getBillerId(), payment.getReference(), payment.getTotalAmount());
+        if (result.status() == BillerGatewayPort.BillerPaymentStatus.TIMEOUT) {
+            scheduleNextRetry(payment);
+            return toResult(payments.save(payment), "Still unknown after retry");
+        }
+        return applyBillerResult(paymentId, result);
+    }
+
+    /**
+     * Retries every UNKNOWN payment whose 1/5/15 minute retry time has arrived. Called by the
+     * scheduler; returns how many payments were processed.
+     */
+    public int retryDueUnknown(int limit) {
+        if (limit <= 0) {
+            return 0;
+        }
+        List<Payment> due = payments.findDueUnknown(OffsetDateTime.now(clock), limit);
+        int processed = 0;
+        for (Payment payment : due) {
+            try {
+                retryUnknown(payment.getId());
+                processed++;
+            } catch (RuntimeException e) {
+                // One broken payment must not stop the other retries.
+                log.warn("Retry failed for payment {}", payment.getId(), e);
+            }
+        }
+        return processed;
+    }
+
+    /** Called when reconciliation/support confirms biller did not receive payment. */
+    public PaymentResult markUnknownAsFailed(UUID paymentId, String reason) {
+        Payment payment = get(paymentId);
+        if (payment.getStatus() != PaymentStatus.UNKNOWN) {
+            throw new IllegalStateException("Only UNKNOWN payments can be marked failed by reconciliation");
+        }
+        payment.clearRetry();
+        payment.transitionTo(PaymentStatus.FAILED, reason == null ? "Reconciliation: no payment at biller" : reason);
+        refundFailedPayment(payment);
+        return toResult(payments.save(payment), "Unknown payment failed and refunded");
+    }
+
+    public PaymentResult getById(UUID paymentId) {
+        return toResult(get(paymentId), "OK");
+    }
+
+    private void scheduleNextRetry(Payment payment) {
+        if (payment.getRetryCount() >= RETRY_MINUTES.size()) {
+            payment.clearRetry();
+            return;
+        }
+        int minutes = RETRY_MINUTES.get(payment.getRetryCount());
+        payment.scheduleRetry(OffsetDateTime.now(clock).plusMinutes(minutes));
+    }
+
+    private void refundFailedPayment(Payment payment) {
+        wallet.release(payment.getId());
+        payment.transitionTo(PaymentStatus.REFUNDED, "Hold released after failure");
+    }
+
+    private Payment get(UUID paymentId) {
+        return payments.findById(paymentId).orElseThrow(() -> new PaymentNotFoundException(paymentId));
+    }
+
+    private boolean sameRequest(Payment payment, PaymentCommand command) {
+        return Objects.equals(payment.getCustomerId(), command.customerId())
+                && Objects.equals(payment.getWalletId(), command.walletId())
+                && Objects.equals(payment.getBillerId(), command.billerId())
+                && Objects.equals(payment.getServiceId(), command.serviceId())
+                && Objects.equals(payment.getAgentId(), command.agentId())
+                && payment.getBillAmount().compareTo(money(command.billAmount())) == 0;
+    }
+
+    private void validate(PaymentCommand command) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(command.customerId(), "customerId");
+        Objects.requireNonNull(command.walletId(), "walletId");
+        Objects.requireNonNull(command.billerId(), "billerId");
+        Objects.requireNonNull(command.serviceId(), "serviceId");
+        if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
+            throw new IllegalArgumentException("idempotencyKey is required");
+        }
+        money(command.billAmount());
+        if (command.billAmount().signum() <= 0) {
+            throw new IllegalArgumentException("billAmount must be positive");
+        }
+    }
+
+    private void validateInquiry(BillInquiryCommand command) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(command.customerId(), "customerId");
+        Objects.requireNonNull(command.billerId(), "billerId");
+        Objects.requireNonNull(command.serviceId(), "serviceId");
+        if (command.customerReference() == null || command.customerReference().isBlank()) {
+            throw new IllegalArgumentException("customerReference is required");
+        }
+    }
+
+    private BigDecimal money(BigDecimal amount) {
+        if (amount == null) {
+            throw new IllegalArgumentException("amount is required");
+        }
+        if (amount.scale() > 2) {
+            throw new IllegalArgumentException("amount must have <= 2 decimals");
+        }
+        return amount.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    private PaymentResult toResult(Payment payment, String message) {
+        return new PaymentResult(
+                payment.getId(),
+                payment.getReference(),
+                payment.getStatus(),
+                payment.getBillAmount(),
+                payment.getFeeAmount(),
+                payment.getTotalAmount(),
+                message);
+    }
+}

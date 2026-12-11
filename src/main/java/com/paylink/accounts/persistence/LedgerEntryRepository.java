@@ -3,6 +3,7 @@ package com.paylink.accounts.persistence;
 import com.paylink.accounts.domain.Bucket;
 import com.paylink.accounts.domain.EntryType;
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +14,9 @@ import org.springframework.data.repository.query.Param;
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
 
     boolean existsByWalletIdAndCorrelationIdAndEntryType(
+            UUID walletId, String correlationId, EntryType entryType);
+
+    Optional<LedgerEntryEntity> findFirstByWalletIdAndCorrelationIdAndEntryType(
             UUID walletId, String correlationId, EntryType entryType);
 
     /** Sum of CREDIT minus DEBIT for one bucket. Returns null when there are no lines. */
