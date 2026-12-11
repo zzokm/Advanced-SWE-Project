@@ -1,12 +1,9 @@
 package com.paylink.payment.port;
 
-import java.math.BigDecimal;
-import java.util.UUID;
-
 /** Fraud/rule checks before holding funds (FR-11/FR-18/FR-19). */
 public interface FraudCheckPort {
 
-    FraudDecision evaluate(UUID customerId, UUID walletId, BigDecimal totalAmount);
+    FraudDecision evaluate(FraudContext context);
 
     record FraudDecision(boolean allowed, String reason) {
         public static FraudDecision allow() {

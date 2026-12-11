@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.paylink.fraud.persistence.AccountBlockEntity;
 import com.paylink.fraud.persistence.AccountBlockRepository;
 import com.paylink.payment.port.FraudCheckPort.FraudDecision;
+import com.paylink.payment.port.FraudContext;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -26,6 +27,7 @@ class VelocityFraudCheckTest {
 
     private static final UUID CUSTOMER = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
     private static final UUID WALLET = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002");
+    private static final UUID PAYMENT = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
     private static final Clock CLOCK =
             Clock.fixed(Instant.parse("2026-12-10T10:00:00Z"), ZoneOffset.UTC);
 
@@ -40,7 +42,7 @@ class VelocityFraudCheckTest {
         when(blocks.findById(CUSTOMER)).thenReturn(Optional.empty());
         when(payments.countByCustomerSince(CUSTOMER, windowStart())).thenReturn(5L);
 
-        FraudDecision decision = check.evaluate(CUSTOMER, WALLET, new BigDecimal("100.00"));
+        FraudDecision decision = check.evaluate(context("100.00"));
 
         assertThat(decision.allowed()).isTrue();
         verify(blocks, never()).save(any(AccountBlockEntity.class));
@@ -51,7 +53,7 @@ class VelocityFraudCheckTest {
         when(blocks.findById(CUSTOMER)).thenReturn(Optional.empty());
         when(payments.countByCustomerSince(CUSTOMER, windowStart())).thenReturn(6L);
 
-        FraudDecision decision = check.evaluate(CUSTOMER, WALLET, new BigDecimal("100.00"));
+        FraudDecision decision = check.evaluate(context("100.00"));
 
         assertThat(decision.allowed()).isFalse();
         assertThat(decision.reason()).contains("Too many payments in a short time");
@@ -72,7 +74,7 @@ class VelocityFraudCheckTest {
                                         OffsetDateTime.parse("2026-12-10T10:05:00Z"),
                                         "More than 5 payments in 60 seconds (FR-19)")));
 
-        FraudDecision decision = check.evaluate(CUSTOMER, WALLET, new BigDecimal("100.00"));
+        FraudDecision decision = check.evaluate(context("100.00"));
 
         assertThat(decision.allowed()).isFalse();
         assertThat(decision.reason()).contains("blocked until");
@@ -89,7 +91,7 @@ class VelocityFraudCheckTest {
         when(blocks.findById(CUSTOMER)).thenReturn(Optional.of(expired));
         when(payments.countByCustomerSince(CUSTOMER, windowStart())).thenReturn(0L);
 
-        FraudDecision decision = check.evaluate(CUSTOMER, WALLET, new BigDecimal("100.00"));
+        FraudDecision decision = check.evaluate(context("100.00"));
 
         assertThat(decision.allowed()).isTrue();
         verify(blocks).delete(expired);
@@ -97,5 +99,10 @@ class VelocityFraudCheckTest {
 
     private OffsetDateTime windowStart() {
         return OffsetDateTime.parse("2026-12-10T09:59:00Z");
+    }
+
+    private FraudContext context(String amount) {
+        BigDecimal value = new BigDecimal(amount);
+        return new FraudContext(CUSTOMER, WALLET, PAYMENT, value, value);
     }
 }

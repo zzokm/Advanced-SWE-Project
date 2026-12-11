@@ -6,13 +6,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.paylink.accounts.api.Balances;
 import com.paylink.accounts.api.HoldResult;
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.payment.api.BillInquiryCommand;
+import com.paylink.payment.api.BillInquiryResult;
 import com.paylink.payment.api.PaymentCommand;
 import com.paylink.payment.api.PaymentResult;
 import com.paylink.payment.domain.Payment;
 import com.paylink.payment.domain.PaymentStatus;
+import com.paylink.payment.port.BillInquiryPort;
 import com.paylink.payment.port.BillerGatewayPort;
 import com.paylink.payment.port.BillerGatewayPort.BillerPaymentResult;
 import com.paylink.payment.port.FraudCheckPort;
+import com.paylink.payment.port.PaymentLimitPort;
+import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -33,6 +38,8 @@ class PaymentServiceTest {
     private InMemoryPaymentRepository repo;
     private FakeWallet wallet;
     private FakeBillerGateway biller;
+    private FakeInquiry inquiry;
+    private FakeLimits limits;
     private PaymentService service;
     private Clock clock;
 
@@ -41,13 +48,25 @@ class PaymentServiceTest {
         repo = new InMemoryPaymentRepository();
         wallet = new FakeWallet();
         biller = new FakeBillerGateway();
+        inquiry = new FakeInquiry();
+        limits = new FakeLimits();
         clock = Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC);
         service = new PaymentService(
                 repo,
                 wallet,
-                (customerId, walletId, totalAmount) -> FraudCheckPort.FraudDecision.allow(),
+                context ->
+                        limits.violation(
+                                        new LimitCheck(
+                                                context.customerId(),
+                                                context.paymentId(),
+                                                context.billAmount(),
+                                                context.totalAmount()))
+                                .map(FraudCheckPort.FraudDecision::block)
+                                .orElseGet(FraudCheckPort.FraudDecision::allow),
                 (billerId, serviceId, billAmount) -> new BigDecimal("2.50"),
                 biller,
+                inquiry,
+                limits,
                 clock);
     }
 
@@ -193,6 +212,99 @@ class PaymentServiceTest {
         assertThat(biller.submitCalls.get()).isEqualTo(1);
     }
 
+    @Test
+    void aPaymentOverTheDailyLimitIsRejectedBeforeAnyMoneyIsHeld() {
+        wallet.available = new BigDecimal("500.00");
+        limits.blockedReason = "Daily limit of 5,000.00 EGP exceeded for Basic verification";
+
+        PaymentResult result = service.initiate(command("idem-limit", "350.00"));
+
+        assertThat(result.status()).isEqualTo(PaymentStatus.REJECTED);
+        assertThat(result.message()).contains("Daily limit");
+        assertThat(wallet.holdCalls.get()).isZero();
+        assertThat(biller.submitCalls.get()).isZero();
+    }
+
+    @Test
+    void theLimitCheckSeesBothTheBillAndTheTotalAndExcludesThePaymentItself() {
+        wallet.available = new BigDecimal("500.00");
+        biller.next = BillerPaymentResult.confirmed("EXT-1");
+
+        PaymentResult result = service.initiate(command("idem-ctx", "350.00"));
+
+        assertThat(limits.lastCheck.billAmount()).isEqualByComparingTo("350.00");
+        assertThat(limits.lastCheck.totalAmount()).isEqualByComparingTo("352.50");
+        assertThat(limits.lastCheck.paymentId()).isEqualTo(result.paymentId());
+    }
+
+    @Test
+    void inquiryShowsBillFeeAndTotalWithoutCreatingAPaymentOrHoldingMoney() {
+        BillInquiryResult result =
+                service.inquire(
+                        new BillInquiryCommand(
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                "METER-1"));
+
+        assertThat(result.billAmount()).isEqualByComparingTo("350.00");
+        assertThat(result.feeAmount()).isEqualByComparingTo("2.50");
+        assertThat(result.totalAmount()).isEqualByComparingTo("352.50");
+        assertThat(result.remainingDailyLimit()).isEqualByComparingTo("4647.50");
+        assertThat(wallet.holdCalls.get()).isZero();
+        assertThat(inquiry.calls.get()).isEqualTo(1);
+        assertThat(repo.byId).isEmpty();
+    }
+
+    @Test
+    void inquiryRejectedByALimitCreatesNoPayment() {
+        limits.blockedReason = "Payment amount must be between 5.00 EGP and 10,000.00 EGP";
+
+        assertThatThrownBy(
+                        () ->
+                                service.inquire(
+                                        new BillInquiryCommand(
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                "METER-1")))
+                .isInstanceOf(BillInquiryRejectedException.class)
+                .hasMessageContaining("between 5.00 EGP and 10,000.00 EGP");
+        assertThat(wallet.holdCalls.get()).isZero();
+        assertThat(repo.byId).isEmpty();
+    }
+
+    @Test
+    void inquiryFailsWhenTheBillerCannotAnswerInsteadOfShowingAFakeBill() {
+        inquiry.next = BillInquiryPort.InquiryResult.failure("Biller unreachable");
+
+        assertThatThrownBy(
+                        () ->
+                                service.inquire(
+                                        new BillInquiryCommand(
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                "METER-1")))
+                .isInstanceOf(BillInquiryFailedException.class)
+                .hasMessageContaining("unreachable");
+        assertThat(wallet.holdCalls.get()).isZero();
+    }
+
+    @Test
+    void inquiryRequiresACustomerReference() {
+        assertThatThrownBy(
+                        () ->
+                                service.inquire(
+                                        new BillInquiryCommand(
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                " ")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(inquiry.calls.get()).isZero();
+    }
+
     private Payment dueUnknownPayment() {
         OffsetDateTime now = OffsetDateTime.now(clock);
         return Payment.rehydrate(
@@ -278,6 +390,50 @@ class PaymentServiceTest {
                     .filter(payment -> customerId.equals(payment.getCustomerId()))
                     .filter(payment -> payment.getCreatedAt().isAfter(since))
                     .count();
+        }
+
+        @Override
+        public BigDecimal sumSpendSince(
+                UUID customerId, OffsetDateTime since, UUID excludePaymentId) {
+            return byId.values().stream()
+                    .filter(payment -> customerId.equals(payment.getCustomerId()))
+                    .filter(payment -> !payment.getCreatedAt().isBefore(since))
+                    .filter(payment -> !payment.getId().equals(excludePaymentId))
+                    .filter(
+                            payment ->
+                                    payment.getStatus() != PaymentStatus.REJECTED
+                                            && payment.getStatus() != PaymentStatus.REFUNDED)
+                    .map(Payment::getTotalAmount)
+                    .reduce(new BigDecimal("0.00"), BigDecimal::add);
+        }
+    }
+
+    private static final class FakeInquiry implements BillInquiryPort {
+        InquiryResult next = InquiryResult.success(new BigDecimal("350.00"));
+        AtomicInteger calls = new AtomicInteger();
+
+        @Override
+        public InquiryResult inquire(
+                UUID billerId, UUID serviceId, String customerReference) {
+            calls.incrementAndGet();
+            return next;
+        }
+    }
+
+    private static final class FakeLimits implements PaymentLimitPort {
+        String blockedReason;
+        BigDecimal remaining = new BigDecimal("5000.00");
+        LimitCheck lastCheck;
+
+        @Override
+        public Optional<String> violation(LimitCheck check) {
+            lastCheck = check;
+            return Optional.ofNullable(blockedReason);
+        }
+
+        @Override
+        public BigDecimal remainingDailyLimit(UUID customerId) {
+            return remaining;
         }
     }
 

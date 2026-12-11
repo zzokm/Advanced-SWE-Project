@@ -16,7 +16,7 @@ Where the cost is:
 - **Idempotency** is a unique index lookup on `payments.idempotency_key`, so duplicate submissions cost one indexed read and no biller call.
 - **Retry scanning** uses `idx_payments_state_next_retry` on `(state, next_retry_at)` and a batch limit (default 50), so the 30-second scheduler does not scan the whole table.
 
-Current evidence: 74 automated tests run locally on Java 21 in under a minute; the Docker image starts and serves health and OpenAPI calls. There is no load test or production traffic yet, so throughput and p95 latency remain unmeasured. The Phase 2 follow-up is a small k6/JMeter scenario (register, top up, pay) against the compose stack, reported with the pipeline results rather than estimated here.
+Current evidence: 99 automated tests run locally on Java 21 in under a minute; the Docker image starts and serves health and OpenAPI calls. There is no load test or production traffic yet, so throughput and p95 latency remain unmeasured. The Phase 2 follow-up is a small k6/JMeter scenario (register, top up, pay) against the compose stack, reported with the pipeline results rather than estimated here.
 
 ## Availability
 

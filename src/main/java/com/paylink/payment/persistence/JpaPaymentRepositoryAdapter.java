@@ -4,6 +4,8 @@ import com.paylink.payment.domain.Payment;
 import com.paylink.payment.domain.PaymentStatus;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import com.paylink.payment.port.PaymentWriteConflictException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -59,6 +61,17 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepositoryPort {
     @Override
     public long countByCustomerSince(UUID customerId, OffsetDateTime since) {
         return repository.countByCustomerIdAndCreatedAtAfter(customerId, since);
+    }
+
+    @Override
+    public BigDecimal sumSpendSince(UUID customerId, OffsetDateTime since, UUID excludePaymentId) {
+        BigDecimal sum =
+                excludePaymentId == null
+                        ? repository.sumCommittedSince(customerId, since)
+                        : repository.sumCommittedSinceExcluding(
+                                customerId, since, excludePaymentId);
+        // sum() over an empty set is null in SQL; the limit rules expect 0.00.
+        return sum == null ? new BigDecimal("0.00") : sum.setScale(2, RoundingMode.HALF_UP);
     }
 
     private void copy(Payment payment, PaymentEntity entity) {

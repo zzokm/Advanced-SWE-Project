@@ -1,5 +1,7 @@
 package com.paylink.payment.web;
 
+import com.paylink.payment.api.BillInquiryCommand;
+import com.paylink.payment.api.BillInquiryResult;
 import com.paylink.payment.api.PaymentCommand;
 import com.paylink.payment.api.PaymentResult;
 import com.paylink.payment.service.PaymentService;
@@ -47,6 +49,20 @@ public class PaymentController {
                         request.billAmount(),
                         idempotencyKey.trim(),
                         request.agentId()));
+    }
+
+    /**
+     * Asks the biller what the customer owes and shows the fee and total. Creates no payment and
+     * moves no money.
+     */
+    @PostMapping("/inquiry")
+    public BillInquiryResult inquire(@Valid @RequestBody BillInquiryRequest request) {
+        return payments.inquire(
+                new BillInquiryCommand(
+                        request.customerId(),
+                        request.billerId(),
+                        request.serviceId(),
+                        request.customerReference().trim()));
     }
 
     /** Returns the current state of one payment (used by support and by the retry worker). */

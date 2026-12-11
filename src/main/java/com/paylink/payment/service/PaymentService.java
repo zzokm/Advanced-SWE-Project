@@ -2,15 +2,21 @@ package com.paylink.payment.service;
 
 import com.paylink.accounts.api.HoldResult;
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.payment.api.BillInquiryCommand;
+import com.paylink.payment.api.BillInquiryResult;
 import com.paylink.payment.api.PaymentCommand;
 import com.paylink.payment.api.PaymentResult;
 import com.paylink.payment.domain.Payment;
 import com.paylink.payment.domain.PaymentStatus;
+import com.paylink.payment.port.BillInquiryPort;
 import com.paylink.payment.port.BillerGatewayPort;
 import com.paylink.payment.port.BillerGatewayPort.BillerPaymentResult;
 import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.FraudCheckPort;
 import com.paylink.payment.port.FraudCheckPort.FraudDecision;
+import com.paylink.payment.port.FraudContext;
+import com.paylink.payment.port.PaymentLimitPort;
+import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import com.paylink.payment.port.PaymentWriteConflictException;
 import java.math.BigDecimal;
@@ -24,11 +30,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Member B (Joy) payment orchestration skeleton.
+ * Payment orchestration.
  *
- * <p>Implements the safe core flow: idempotency, fraud check, hold, biller call, timeout->UNKNOWN,
- * and failure refund. It uses ports so biller/fee/fraud implementations can be plugged in by other
- * team members.
+ * <p>Implements the safe core flow: bill inquiry, idempotency, limits, fraud check, hold, biller
+ * call, timeout->UNKNOWN, and failure refund. It uses ports so biller/fee/fraud implementations
+ * can be plugged in by other team members.
  */
 public class PaymentService {
 
@@ -40,6 +46,8 @@ public class PaymentService {
     private final FraudCheckPort fraud;
     private final FeeCalculationPort fees;
     private final BillerGatewayPort billerGateway;
+    private final BillInquiryPort billInquiry;
+    private final PaymentLimitPort limits;
     private final Clock clock;
 
     public PaymentService(
@@ -48,12 +56,16 @@ public class PaymentService {
             FraudCheckPort fraud,
             FeeCalculationPort fees,
             BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
             Clock clock) {
         this.payments = Objects.requireNonNull(payments, "payments");
         this.wallet = Objects.requireNonNull(wallet, "wallet");
         this.fraud = Objects.requireNonNull(fraud, "fraud");
         this.fees = Objects.requireNonNull(fees, "fees");
         this.billerGateway = Objects.requireNonNull(billerGateway, "billerGateway");
+        this.billInquiry = Objects.requireNonNull(billInquiry, "billInquiry");
+        this.limits = Objects.requireNonNull(limits, "limits");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -99,7 +111,14 @@ public class PaymentService {
             return toResult(winner, "Idempotent replay");
         }
 
-        FraudDecision decision = fraud.evaluate(command.customerId(), command.walletId(), total);
+        FraudDecision decision =
+                fraud.evaluate(
+                        new FraudContext(
+                                command.customerId(),
+                                command.walletId(),
+                                payment.getId(),
+                                billAmount,
+                                total));
         if (!decision.allowed()) {
             payment.transitionTo(PaymentStatus.REJECTED, decision.reason());
             return toResult(payments.save(payment), decision.reason());
@@ -118,6 +137,41 @@ public class PaymentService {
         BillerPaymentResult billerResult =
                 billerGateway.submitPayment(command.billerId(), payment.getReference(), total);
         return applyBillerResult(payment.getId(), billerResult);
+    }
+
+    /**
+     * Bill inquiry (FR-8): shows the bill, the fee and the total without moving money. No payment,
+     * hold or ledger entry is created. Limits are checked here so the customer learns about a
+     * rejection before paying.
+     */
+    public BillInquiryResult inquire(BillInquiryCommand command) {
+        validateInquiry(command);
+        BillInquiryPort.InquiryResult answer =
+                billInquiry.inquire(
+                        command.billerId(), command.serviceId(), command.customerReference());
+        if (!answer.available()) {
+            throw new BillInquiryFailedException(answer.reason());
+        }
+        BigDecimal billAmount = money(answer.billAmount());
+        BigDecimal feeAmount =
+                money(fees.calculateFee(command.billerId(), command.serviceId(), billAmount));
+        BigDecimal total = money(billAmount.add(feeAmount));
+
+        limits.violation(
+                        new LimitCheck(command.customerId(), null, billAmount, total))
+                .ifPresent(
+                        reason -> {
+                            throw new BillInquiryRejectedException(reason);
+                        });
+
+        return new BillInquiryResult(
+                command.billerId(),
+                command.serviceId(),
+                command.customerReference(),
+                billAmount,
+                feeAmount,
+                total,
+                money(limits.remainingDailyLimit(command.customerId()).subtract(total)));
     }
 
     public PaymentResult applyBillerResult(UUID paymentId, BillerPaymentResult result) {
@@ -260,6 +314,16 @@ public class PaymentService {
         money(command.billAmount());
         if (command.billAmount().signum() <= 0) {
             throw new IllegalArgumentException("billAmount must be positive");
+        }
+    }
+
+    private void validateInquiry(BillInquiryCommand command) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(command.customerId(), "customerId");
+        Objects.requireNonNull(command.billerId(), "billerId");
+        Objects.requireNonNull(command.serviceId(), "serviceId");
+        if (command.customerReference() == null || command.customerReference().isBlank()) {
+            throw new IllegalArgumentException("customerReference is required");
         }
     }
 

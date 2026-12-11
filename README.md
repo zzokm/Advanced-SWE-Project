@@ -45,9 +45,12 @@ The Docker image, CI pipeline and the rest of the team use Java 21, so Java 21 i
 | `GET` | `/api/v1/wallets/{walletId}/transactions` | Wallet ledger history |
 | `POST` | `/api/v1/wallets/{walletId}/top-ups` | Top up a wallet |
 | `POST` | `/api/v1/payments` | Pay a bill; requires the `Idempotency-Key` header |
+| `POST` | `/api/v1/payments/inquiry` | Bill inquiry: bill, fee, total and remaining daily limit |
 | `GET` | `/api/v1/payments/{paymentId}` | Payment status |
 
-`POST /api/v1/payments` returns the original result when the same idempotency key and payload are sent again, and `409` when the key is reused with a different payload. Money is held before the biller is called; a biller timeout becomes `UNKNOWN` and is retried after 1, 5 and 15 minutes before waiting for reconciliation.
+`POST /api/v1/payments` returns the original result when the same idempotency key and payload are sent again, and `409` when the key is reused with a different payload. Money is held before the biller is called; a biller that does not answer within 10 seconds (`paylink.payment.biller-timeout-ms`) makes the payment `UNKNOWN` with the money still held, and it is retried after 1, 5 and 15 minutes before waiting for reconciliation.
+
+`POST /api/v1/payments/inquiry` creates no payment and moves no money. It answers `422` when the bill is outside 5.00-10,000.00 EGP or the total would break the customer's daily limit (5,000.00 EGP basic, 30,000.00 EGP verified), and `502` when the biller cannot answer. All limits are configuration values under `paylink.limits`.
 
 Example:
 
@@ -60,7 +63,7 @@ curl -X POST http://localhost:8080/api/v1/payments \
 
 ## Temporary Integration Stubs
 
-The Fees and Biller Integration modules are still owned by other team members. Until their adapters are merged, `com.paylink.payment.stub.PlaceholderPortConfiguration` supplies a `0.00` fee and a biller that confirms immediately. It is enabled by `paylink.ports.stubs-enabled` and must be removed or disabled for the final integration; it is not production behaviour.
+The Fees and Biller Integration modules are still owned by other team members. Until their adapters are merged, `com.paylink.payment.stub.PlaceholderPortConfiguration` supplies a `0.00` fee, a biller that confirms immediately, and an inquiry that returns `paylink.ports.stub-bill-amount` (350.00 EGP). It is enabled by `paylink.ports.stubs-enabled` and must be removed or disabled for the final integration; it is not production behaviour.
 
 Because the Biller Catalog API is not merged yet, paying a bill against PostgreSQL also requires `billers` and `services` rows. The H2 tests do not enforce these foreign keys.
 

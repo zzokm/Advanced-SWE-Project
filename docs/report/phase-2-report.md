@@ -10,7 +10,7 @@
 
 PayLink is a bill-payment and wallet backend built as a hexagonal modular monolith in Java 21 / Spring Boot 3.3, with PostgreSQL, Flyway and Docker Compose. The customer, wallet, ledger, top-up and payment slices run end to end against PostgreSQL. Payments implement the section 2.5 state machine, idempotency, hold-before-biller, timeout to `UNKNOWN`, refund after `FAILED`, the FR-19 velocity rule and the 1/5/15-minute retry schedule.
 
-At the time of this draft the repository has 74 automated tests, a green Spotless check, a working OpenAPI document and a Docker image that starts with its database. Catalog, fees, real biller adapters, notifications, reconciliation and the ElectroCo v2 change are still with their owners; the report marks them as gaps rather than claiming them.
+At the time of this draft the repository has 99 automated tests, a green Spotless check, a working OpenAPI document and a Docker image that starts with its database. Catalog, fees, real biller adapters, notifications, reconciliation and the ElectroCo v2 change are still with their owners; the report marks them as gaps rather than claiming them.
 
 ## 2. Architecture overview
 
@@ -45,12 +45,13 @@ Boundaries follow ADR-001 and ADR-003: the payment core imports ports, IDs and i
 
 ### Pay a bill
 
-1. `POST /api/v1/payments` requires `Idempotency-Key`. A repeat with the same payload returns the stored result; the same key with a different payload returns `409`.
+1. `POST /api/v1/payments/inquiry` asks the biller for the bill and returns the fee (from `FeeCalculationPort`), the total and the remaining daily limit. It creates no payment, hold or ledger entry; a bill outside 5.00-10,000.00 EGP or a total over the daily limit answers `422`, and a biller failure answers `502`.
+2. `POST /api/v1/payments` requires `Idempotency-Key`. A repeat with the same payload returns the stored result; the same key with a different payload returns `409`.
 2. The payment is stored as `INITIATED` with an exact `BigDecimal` bill, fee and total.
-3. Fraud evaluates the velocity rule; a blocked account becomes `REJECTED`.
+3. The fraud chain runs the limit rule (5.00-10,000.00 EGP per payment, 5,000.00/30,000.00 EGP per day) and then the velocity rule; a blocked account becomes `REJECTED`.
 4. The wallet hold locks the wallet row, checks ledger-derived available balance, and records `HOLD_CREATED` in `HELD`. Insufficient funds becomes `REJECTED`.
 5. The state moves to `FUNDS_HELD`, then `SENT_TO_BILLER`, before the biller call.
-6. A biller confirmation captures the hold and moves to `COMPLETED`; a refusal moves to `FAILED` and releases the hold, then `REFUNDED`; no answer within the timeout moves to `UNKNOWN` with the money still held.
+6. A biller confirmation captures the hold and moves to `COMPLETED`; a refusal moves to `FAILED` and releases the hold, then `REFUNDED`; no answer within the configured 10 seconds moves to `UNKNOWN` with the money still held. The timeout is enforced by `TimedBillerGateway`, which wraps every biller adapter, so no adapter can forget it.
 
 ### UNKNOWN handling
 
@@ -80,7 +81,8 @@ The performance, availability and modifiability analysis is in `docs/design/qual
 | Adapter | Hide JPA, HTTP biller protocols and payment persistence | `JpaPaymentRepositoryAdapter`, biller adapters | Payment adapter implemented; biller stub only |
 | Strategy | Fee rules vary by service/biller and must change without redeploying code | `FeeCalculationPort` | Port implemented; strategies owned by Fees module |
 | Command | Retry an `UNKNOWN` payment as a repeatable operation | `PaymentService.retryUnknown`, `PaymentRetryScheduler` | Implemented |
-| Chain of Responsibility | Blocked account, daily limit, velocity as separate checks | `FraudCheckPort` | Velocity implemented; chain and daily limit pending |
+| Chain of Responsibility | Blocked account, daily limit, velocity as separate checks | `FraudCheckChain`, `PaymentLimitFraudCheck`, `VelocityFraudCheck` | Implemented: limits + velocity |
+| Decorator | Enforce one timeout rule for every biller adapter | `TimedBillerGateway` | Implemented, unit-test and API-tested |
 | Observer | Payment events drive SMS/email without coupling payment to providers | Planned domain events | Not merged |
 
 Each pattern still needs its one-page note (problem, code before, AI refactoring prompt and answer, critique, final code, folder mapping). **Owner: each module owner; assembly: Member B.** Do not present a pattern as delivered until its code is merged.
@@ -96,6 +98,7 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`.
 | `GET` | `/api/v1/wallets/{walletId}/transactions` | Implemented |
 | `POST` | `/api/v1/wallets/{walletId}/top-ups` | Implemented |
 | `POST` | `/api/v1/payments` | Implemented |
+| `POST` | `/api/v1/payments/inquiry` | Implemented |
 | `GET` | `/api/v1/payments/{paymentId}` | Implemented |
 | `GET` | `/api/health` | Implemented |
 
@@ -103,12 +106,12 @@ The brief asks for at least 20 documented endpoints. Catalog, fees, biller callb
 
 ## 7. Tests and hard cases
 
-74 tests pass locally on Java 21 (`mvnw clean test`). Suites cover ledger arithmetic, wallet holds/capture/release, concurrent duplicate registration, top-up conflicts, payment state transitions, idempotent initiation, write-conflict replay, timeout, retry due/not-due, refund, the velocity block, controller validation and two API-level hard cases.
+99 tests pass locally on Java 21 (`mvnw clean test`). Suites cover ledger arithmetic, wallet holds/capture/release, concurrent duplicate registration, top-up conflicts, payment state transitions, idempotent initiation, write-conflict replay, timeout, retry due/not-due, refund, limits, velocity, biller-timeout wrapping, inquiry API, controller validation and hard cases #1/#2 at the API level.
 
 | # | Hard case | Evidence | Status |
 |---|---|---|---|
 | 1 | Same payment twice | `PaymentApiHardCase1Test`: one payment, one charge, replay | Covered |
-| 2 | Biller takes 12 seconds | `PaymentApiHardCase2Test`: `UNKNOWN`, money held, processing message | Covered |
+| 2 | Biller takes 12 seconds | `PaymentApiHardCase2Test` and `BillerTimeoutApiTest`: 10-second timeout returns `UNKNOWN`, money stays held, no 12-second wait | Covered |
 | 3 | AquaCo refuses | Service-level refusal/refund test exists; no AquaCo adapter or SMS assertion | Partial |
 | 4 | Two payments, one balance | Wallet locking exists; no dedicated concurrent payment test yet | Gap |
 | 5 | SMS provider down | Notifications module not merged | Gap |
@@ -139,7 +142,7 @@ The prompt log has 25 entries: 19 accepted, 6 fixed or rejected. Phase 2 example
 - Documentation and stub comments drifted after the fraud stub was replaced; corrected in the README and configuration comments.
 - Honest limitation: several entries were accepted on the first answer, so the report must not pretend the log is full of dramatic failures.
 
-Numbers for the report: 25 entries, 6 fixed/rejected, 74 tests, 3 ADRs, 4 migrations (V1, V101, V102, V103).
+Numbers for the report: 27 entries, 6 fixed/rejected, 99 tests, 3 ADRs, 4 migrations (V1, V101, V102, V103).
 
 ## 11. Demo video outline (8 minutes)
 

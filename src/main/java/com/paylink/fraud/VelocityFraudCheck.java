@@ -2,25 +2,28 @@ package com.paylink.fraud;
 
 import com.paylink.fraud.persistence.AccountBlockEntity;
 import com.paylink.fraud.persistence.AccountBlockRepository;
-import com.paylink.payment.port.FraudCheckPort;
+import com.paylink.payment.port.FraudCheckPort.FraudDecision;
+import com.paylink.payment.port.FraudContext;
+import com.paylink.payment.port.FraudRule;
 import com.paylink.payment.port.PaymentRepositoryPort;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
 /**
  * Velocity rule from section 2.6 / FR-19: more than 5 payments in 60 seconds from one account
  * blocks it for 10 minutes. The numbers come from configuration, not from code.
  *
- * <p>Only the velocity rule is implemented here. Daily and single-payment limits are separate
- * checks.
+ * <p>Runs after {@code PaymentLimitFraudCheck} in the chain. A blocked account is refused here
+ * before any money is held.
  */
 @Service
-public class VelocityFraudCheck implements FraudCheckPort {
+@Order(2)
+public class VelocityFraudCheck implements FraudRule {
 
     private final PaymentRepositoryPort payments;
     private final AccountBlockRepository blocks;
@@ -45,7 +48,8 @@ public class VelocityFraudCheck implements FraudCheckPort {
     }
 
     @Override
-    public FraudDecision evaluate(UUID customerId, UUID walletId, BigDecimal totalAmount) {
+    public FraudDecision evaluate(FraudContext context) {
+        UUID customerId = context.customerId();
         OffsetDateTime now = OffsetDateTime.now(clock);
         Optional<AccountBlockEntity> existing = blocks.findById(customerId);
         if (existing.isPresent() && existing.get().getBlockedUntil().isAfter(now)) {
