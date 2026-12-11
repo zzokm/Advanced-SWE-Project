@@ -1,0 +1,23 @@
+package com.paylink.biller.integration.api;
+
+import com.paylink.biller.integration.BillerNotFoundException;
+import com.paylink.biller.integration.BillerTimeoutException;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class BillerExceptionHandler {
+    @ExceptionHandler(BillerNotFoundException.class)
+    ResponseEntity<Map<String, String>> notFound(BillerNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(BillerTimeoutException.class)
+    ResponseEntity<Map<String, String>> timeout(BillerTimeoutException exception) {
+        return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
+                .body(Map.of("error", exception.getMessage(), "paymentState", "Unknown"));
+    }
+}
