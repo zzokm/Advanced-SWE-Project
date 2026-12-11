@@ -1,4 +1,18 @@
 services:
+  electroco:
+    build:
+      context: ./mocks/electroco
+    container_name: paylink-electroco-mock
+    ports:
+      - "8091:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/actuator/health')"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    networks:
+      - paylink-net
+
   postgres:
     image: postgres:16-alpine
     container_name: paylink-postgres
@@ -28,11 +42,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      electroco:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/paylink
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink
+      ELECTROCO_BASE_URL: http://electroco:8080
     ports:
       - "8080:8080"
     healthcheck:

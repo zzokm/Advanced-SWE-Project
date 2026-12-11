@@ -47,7 +47,12 @@ public class TopUpService {
                 }
             }
         }
-        wallet.credit(walletId, amount, "TOP_UP", reference.trim());
+        try {
+            wallet.credit(walletId, amount, "TOP_UP", reference.trim());
+        } catch (IllegalStateException e) {
+            // Same reference already credited a different amount: a client conflict, not a 500.
+            throw new TopUpConflictException(e.getMessage());
+        }
         return wallet.getBalances(walletId);
     }
 

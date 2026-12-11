@@ -92,6 +92,23 @@ class TopUpServiceTest {
     }
 
     @Test
+    void theSameReferenceWithADifferentAmountIsAConflict() {
+        service.topUp(walletId, new BigDecimal("200.00"), "CARD", "ref-1", "tok_ok", null);
+
+        assertThatThrownBy(
+                        () ->
+                                service.topUp(
+                                        walletId,
+                                        new BigDecimal("300.00"),
+                                        "CARD",
+                                        "ref-1",
+                                        "tok_ok",
+                                        null))
+                .isInstanceOf(TopUpConflictException.class);
+        assertThat(wallet.getBalances(walletId).available()).isEqualByComparingTo("200.00");
+    }
+
+    @Test
     void unknownMethodIsRejected() {
         assertThatThrownBy(
                         () ->

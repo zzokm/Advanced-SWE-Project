@@ -25,10 +25,13 @@ These rules apply to **every AI agent** working in this repository. Follow them 
    When creating artifacts, make them easy to map back to the brief: requirement IDs (FR/NFR), section 2.5 states, hard cases #1-#8, module names, and Phase 1 deliverables.
 
 5. **Respect team ownership**.  
-   This user identified as **Member B (Architecture Lead), tasks B1-B5**. Do not silently change another member's owned deliverables without confirming. Coordinate cross-cutting changes (requirements format, diagram naming, prompt log entries).
+   Use the authoritative task distribution and current team decisions to identify the owner of each deliverable. Do not silently change another member's owned work. Coordinate cross-cutting changes (requirements format, diagram naming, prompt log entries) with affected teammates.
 
 6. **No destructive or hidden changes**.  
    Do not delete or overwrite unfamiliar work without checking. Keep changes reviewable and explain what was changed.
+
+7. **Keep the Phase 2 delivery tracker current**.
+   When AI-assisted development changes a deliverable, its status, evidence, owner, or blocker, update `Project Context/PayLink_Phase2_Member_Checklists_and_Final_Acceptance.md` before finishing. Refresh its status snapshot date after checking the repository and any relevant pull request or CI state. Cite evidence; distinguish unmerged pull-request work from work on `main`; identify the blocked item, reason, and dependency owner (or say ownership is unassigned). Update the affected member, missing-work, and final-acceptance checklists. Preserve requirement IDs and brief criteria, do not invent ownership or requirements, and keep schedule dates/deadlines out of the tracker. Log meaningful AI-assisted edits in `docs/prompt-log.md`.
 
 ## Rules from Project Brief (Section 5: Using AI)
 
@@ -61,17 +64,11 @@ Phase 1 deliverables:
 
 **Phase 1 done when**: a teammate can clone the repository, run `docker compose up`, see the application start, and see a green pipeline on the `phase-1` tag.
 
-## Member B Scope (Current User)
+## Team Ownership
 
-The user stated they are **Member B** in the Phase 1 task distribution. Member B owns:
-
-| ID | Task | Key notes |
-|----|------|-----------|
-| B1 | Architecture design | Layered or hexagonal modular monolith; 6 modules (Accounts/Wallet, Catalog, Payment, Biller Integration, Fees, Notifications) plus Fraud and Reconciliation; define package layout and each module's public interface. Basis for Phase 2. |
-| B2 | Domain class diagram | Cover Customer, Agent, Wallet (available + held), LedgerEntry, Payment, Biller, Fee strategy, and other core classes. AI commonly misses held balance and ledger - log as wrong-first-answer where applicable. |
-| B3 | Payment state diagram | Model section 2.5 exactly: Initiated, FundsHeld, SentToBiller, Completed, Failed, Unknown, Rejected, Refunded. Only listed transitions allowed. Unknown must never go to Refunded directly (goes via Failed). Check AI output against the table. |
-| B4 | User stories: Payment and Integration (FR-9 to FR-15) | 7 stories: pay, idempotency, life cycle, holds, timeout to Unknown, TopUpNet callbacks, 3+ billers. Link each story to its hard case from section 2.7. |
-| B5 | N/A | User confirmed there is no B5 task; Member B scope is B1-B4. |
+- Each team member should work on the deliverables assigned to them in the authoritative task distribution or the current team schedule.
+- Check ownership before editing another member's deliverable. Coordinate shared files and cross-cutting decisions with the affected members.
+- Roles and ownership may change between phases; use the current phase's assignment rather than assuming prior-phase ownership still applies.
 
 ## Key Project Facts Agents Must Not Drift From
 
@@ -91,5 +88,5 @@ Before producing Phase 1 artifacts, confirm these with the user/team when releva
 - Final tech stack decision (whole team).
 - Whether NetCo batch is in scope for Phase 1 stories/design.
 - Repository/layout conventions for `/docs/design/`, `/docs/adr/`, diagram source format.
-- Whether Member B has a B5 task (task distribution extract shows B1-B4).
+- Current member ownership when assignments or team decisions have changed.
 - Exact AI tool/model name to record in prompt log for this environment.

@@ -16,6 +16,11 @@ spring:
 server:
   port: 0
 
+# Keep background workers out of tests; they are tested directly.
+paylink:
+  payment:
+    retry-scheduler-enabled: false
+
 management:
   endpoints:
     web:

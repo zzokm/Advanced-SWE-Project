@@ -152,4 +152,32 @@ class WalletServiceTest {
         assertThatThrownBy(() -> service.credit(walletId, money("10.005"), "TOP_UP", "y"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void creditRejectsMissingReference() {
+        assertThatThrownBy(() -> service.credit(walletId, money("10.00"), "TOP_UP", " "))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void holdRejectsDifferentAmountForSamePayment() {
+        service.credit(walletId, money("500.00"), "TOP_UP", "topup-1");
+        UUID paymentId = UUID.randomUUID();
+        service.hold(walletId, paymentId, money("100.00"));
+
+        assertThatThrownBy(() -> service.hold(walletId, paymentId, money("120.00")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void holdRejectsSamePaymentOnDifferentWallet() {
+        service.credit(walletId, money("500.00"), "TOP_UP", "topup-1");
+        UUID otherWallet = wallets.save(new WalletEntity(UUID.randomUUID(), "CUSTOMER")).getId();
+        service.credit(otherWallet, money("500.00"), "TOP_UP", "topup-2");
+        UUID paymentId = UUID.randomUUID();
+        service.hold(walletId, paymentId, money("100.00"));
+
+        assertThatThrownBy(() -> service.hold(otherWallet, paymentId, money("100.00")))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

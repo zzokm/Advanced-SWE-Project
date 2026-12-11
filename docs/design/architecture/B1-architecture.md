@@ -212,3 +212,7 @@ This design intentionally isolates volatile integrations:
 - **ElectroCo v2**: new adapter/versioned mapper in `biller-integration/infrastructure/electroco`; domain/payment flow unchanged.
 - **Notifications/Reconciliation evolution**: introduce domain events and broker adapters; keep application ports stable where possible.
 - **ADRs**: Phase 2 should record architecture style, module communication, and data ownership decisions.
+
+## 9. Phase 2 Decision Records
+
+The three decisions are recorded in `docs/adr/`: ADR-001 (hexagonal modular monolith), ADR-002 (synchronous ports on the payment path, events for side effects) and ADR-003 (one schema, one owner per table). The supporting performance, availability and modifiability analysis is in `docs/design/quality-analysis.md`.

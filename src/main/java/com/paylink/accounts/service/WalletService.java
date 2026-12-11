@@ -12,6 +12,9 @@ import com.paylink.accounts.persistence.LedgerEntryEntity;
 import com.paylink.accounts.persistence.LedgerEntryRepository;
 import com.paylink.accounts.persistence.WalletRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -50,54 +53,76 @@ public class WalletService implements WalletOperations {
     @Transactional
     public void credit(UUID walletId, BigDecimal amount, String entryType, String correlationId) {
         EntryType type = parseCreditType(entryType);
-        requireValidAmount(amount);
+        BigDecimal normalizedAmount = requireValidAmount(amount);
+        String reference = requireReference(correlationId);
         lockWallet(walletId);
-        if (ledger.existsByWalletIdAndCorrelationIdAndEntryType(walletId, correlationId, type)) {
+        Optional<LedgerEntryEntity> existing =
+                ledger.findFirstByWalletIdAndCorrelationIdAndEntryType(walletId, reference, type);
+        if (existing.isPresent()) {
+            if (existing.get().getAmount().compareTo(normalizedAmount) != 0) {
+                throw new IllegalStateException("Credit amount mismatch for reference: " + reference);
+            }
             return; // same operation repeated: nothing more to do
         }
         ledger.save(
-                line(walletId, null, null, type, Direction.CREDIT, Bucket.AVAILABLE, amount,
-                        type.name(), correlationId));
+                line(walletId, null, null, type, Direction.CREDIT, Bucket.AVAILABLE, normalizedAmount,
+                        type.name(), reference));
     }
 
     @Override
     @Transactional
     public HoldResult hold(UUID walletId, UUID paymentId, BigDecimal amount) {
-        requireValidAmount(amount);
+        BigDecimal normalizedAmount = requireValidAmount(amount);
+        UUID paymentRef = requirePaymentId(paymentId);
         lockWallet(walletId); // serializes concurrent payments on this wallet
-        if (holds.findByPaymentId(paymentId).isPresent()) {
-            return HoldResult.HELD; // same payment repeated: money is already held
+
+        Optional<HoldEntity> existing = holds.findByPaymentIdForUpdate(paymentRef);
+        if (existing.isPresent()) {
+            HoldEntity hold = existing.get();
+            if (!hold.getWalletId().equals(walletId)) {
+                throw new IllegalStateException("Hold belongs to a different wallet: " + paymentRef);
+            }
+            if (hold.getAmount().compareTo(normalizedAmount) != 0) {
+                throw new IllegalStateException("Hold amount mismatch for payment: " + paymentRef);
+            }
+            if (HoldEntity.ACTIVE.equals(hold.getStatus())) {
+                return HoldResult.HELD; // same payment repeated: money is already held
+            }
+            throw new IllegalStateException("Cannot hold payment with status " + hold.getStatus());
         }
-        if (balancesOf(walletId).available().compareTo(amount) < 0) {
+
+        if (balancesOf(walletId).available().compareTo(normalizedAmount) < 0) {
             return HoldResult.INSUFFICIENT_FUNDS;
         }
-        HoldEntity hold = holds.save(new HoldEntity(walletId, paymentId, amount));
-        String ref = paymentId.toString();
+        HoldEntity hold = holds.save(new HoldEntity(walletId, paymentRef, normalizedAmount));
+        String ref = paymentRef.toString();
         ledger.save(
-                line(walletId, paymentId, hold.getId(), EntryType.HOLD_CREATED, Direction.DEBIT,
-                        Bucket.AVAILABLE, amount, "Funds held for payment", ref));
+                line(walletId, paymentRef, hold.getId(), EntryType.HOLD_CREATED, Direction.DEBIT,
+                        Bucket.AVAILABLE, normalizedAmount, "Funds held for payment", ref));
         ledger.save(
-                line(walletId, paymentId, hold.getId(), EntryType.HOLD_CREATED, Direction.CREDIT,
-                        Bucket.HELD, amount, "Funds held for payment", ref));
+                line(walletId, paymentRef, hold.getId(), EntryType.HOLD_CREATED, Direction.CREDIT,
+                        Bucket.HELD, normalizedAmount, "Funds held for payment", ref));
         return HoldResult.HELD;
     }
 
     @Override
     @Transactional
     public void release(UUID paymentId) {
-        HoldEntity hold = findHold(paymentId);
+        UUID paymentRef = requirePaymentId(paymentId);
+        HoldEntity hold = findHoldForUpdate(paymentRef);
         lockWallet(hold.getWalletId());
+        hold = findHoldForUpdate(paymentRef);
         if (HoldEntity.RELEASED.equals(hold.getStatus())) {
             return;
         }
         requireActive(hold, "release");
         hold.markReleased();
-        String ref = paymentId.toString();
+        String ref = paymentRef.toString();
         ledger.save(
-                line(hold.getWalletId(), paymentId, hold.getId(), EntryType.HOLD_RELEASED,
+                line(hold.getWalletId(), paymentRef, hold.getId(), EntryType.HOLD_RELEASED,
                         Direction.DEBIT, Bucket.HELD, hold.getAmount(), "Hold released", ref));
         ledger.save(
-                line(hold.getWalletId(), paymentId, hold.getId(), EntryType.HOLD_RELEASED,
+                line(hold.getWalletId(), paymentRef, hold.getId(), EntryType.HOLD_RELEASED,
                         Direction.CREDIT, Bucket.AVAILABLE, hold.getAmount(), "Hold released",
                         ref));
     }
@@ -105,17 +130,19 @@ public class WalletService implements WalletOperations {
     @Override
     @Transactional
     public void charge(UUID paymentId) {
-        HoldEntity hold = findHold(paymentId);
+        UUID paymentRef = requirePaymentId(paymentId);
+        HoldEntity hold = findHoldForUpdate(paymentRef);
         lockWallet(hold.getWalletId());
+        hold = findHoldForUpdate(paymentRef);
         if (HoldEntity.CAPTURED.equals(hold.getStatus())) {
             return;
         }
         requireActive(hold, "charge");
         hold.markCaptured();
         ledger.save(
-                line(hold.getWalletId(), paymentId, hold.getId(), EntryType.HOLD_CAPTURED,
+                line(hold.getWalletId(), paymentRef, hold.getId(), EntryType.HOLD_CAPTURED,
                         Direction.DEBIT, Bucket.HELD, hold.getAmount(), "Payment charged",
-                        paymentId.toString()));
+                        paymentRef.toString()));
     }
 
     private Balances balancesOf(UUID walletId) {
@@ -132,8 +159,8 @@ public class WalletService implements WalletOperations {
                 .orElseThrow(() -> new WalletNotFoundException(walletId));
     }
 
-    private HoldEntity findHold(UUID paymentId) {
-        return holds.findByPaymentId(paymentId)
+    private HoldEntity findHoldForUpdate(UUID paymentId) {
+        return holds.findByPaymentIdForUpdate(paymentId)
                 .orElseThrow(
                         () -> new IllegalArgumentException("No hold for payment: " + paymentId));
     }
@@ -157,10 +184,22 @@ public class WalletService implements WalletOperations {
         throw new IllegalArgumentException("Not a credit type: " + entryType);
     }
 
-    private void requireValidAmount(BigDecimal amount) {
+    private BigDecimal requireValidAmount(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0 || amount.scale() > 2) {
             throw new IllegalArgumentException("Amount must be positive with at most 2 decimals");
         }
+        return amount.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    private String requireReference(String reference) {
+        if (reference == null || reference.isBlank()) {
+            throw new IllegalArgumentException("Correlation/reference id is required");
+        }
+        return reference;
+    }
+
+    private UUID requirePaymentId(UUID paymentId) {
+        return Objects.requireNonNull(paymentId, "paymentId is required");
     }
 
     private LedgerEntryEntity line(

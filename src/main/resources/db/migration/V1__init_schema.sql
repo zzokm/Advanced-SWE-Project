@@ -88,6 +88,16 @@ CREATE TABLE IF NOT EXISTS services (
     is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+CREATE TABLE IF NOT EXISTS biller_input_fields (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    service_id UUID NOT NULL REFERENCES services(id),
+    field_name VARCHAR(100) NOT NULL,
+    label VARCHAR(255) NOT NULL,
+    field_type VARCHAR(50) NOT NULL DEFAULT 'TEXT',
+    is_required BOOLEAN NOT NULL DEFAULT TRUE,
+    validation_regex VARCHAR(500)
+);
+
 -- 8. Payments Table
 CREATE TABLE IF NOT EXISTS payments (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

@@ -6,3 +6,8 @@ spring:
     url: jdbc:postgresql://postgres:5432/paylink
     username: paylink
     password: paylink
+paylink:
+  billers:
+    electroco:
+      base-url: ${ELECTROCO_BASE_URL:http://electroco:8080}
+      timeout: ${ELECTROCO_TIMEOUT:10s}

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.paylink.accounts.api.Balances;
 import com.paylink.accounts.api.TransactionView;
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.accounts.service.TopUpConflictException;
 import com.paylink.accounts.service.TopUpDeclinedException;
 import com.paylink.accounts.service.TopUpService;
 import com.paylink.accounts.service.WalletHistoryService;
@@ -102,6 +103,20 @@ class WalletControllerTest {
                                         "{\"amount\":\"500.00\",\"method\":\"CARD\","
                                                 + "\"reference\":\"topup-1\",\"cardToken\":\"DECLINED\"}"))
                 .andExpect(status().isPaymentRequired());
+    }
+
+    @Test
+    void reusedTopUpReferenceReturns409() throws Exception {
+        when(topUps.topUp(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new TopUpConflictException("Credit amount mismatch for reference"));
+
+        mvc.perform(
+                        post("/api/v1/wallets/{id}/top-ups", walletId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"amount\":\"500.00\",\"method\":\"CARD\","
+                                                + "\"reference\":\"topup-1\",\"cardToken\":\"tok_ok\"}"))
+                .andExpect(status().isConflict());
     }
 
     @Test

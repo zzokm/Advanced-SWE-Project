@@ -3,6 +3,7 @@ package com.paylink.accounts.web;
 import com.paylink.accounts.service.AlreadyVerifiedException;
 import com.paylink.accounts.service.CustomerNotFoundException;
 import com.paylink.accounts.service.DuplicatePhoneException;
+import com.paylink.accounts.service.TopUpConflictException;
 import com.paylink.accounts.service.TopUpDeclinedException;
 import com.paylink.accounts.service.VerificationRequestNotFoundException;
 import com.paylink.accounts.service.WalletNotFoundException;
@@ -34,6 +35,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DuplicatePhoneException.class)
     public ProblemDetail conflict(DuplicatePhoneException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(TopUpConflictException.class)
+    public ProblemDetail topUpConflict(TopUpConflictException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
