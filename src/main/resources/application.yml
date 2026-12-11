@@ -19,37 +19,14 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration
 
-# TEMPORARY: placeholders for the Fees, Biller Integration and Biller Catalog ports that other
-# modules own. Set stubs-enabled to false (and delete com.paylink.payment.stub) when they land.
-paylink:
-  ports:
-    stubs-enabled: true
-    stub-bill-amount: 350.00
-  payment:
-    retry-scheduler-enabled: true
-    retry-scan-ms: 30000
-    retry-batch-size: 50
-    # Section 2.6: a live biller that does not answer in 10 seconds makes the payment UNKNOWN.
-    biller-timeout-ms: 10000
-  limits:
-    single-min: 5.00
-    single-max: 10000.00
-    basic-daily: 5000.00
-    verified-daily: 30000.00
-  fraud:
-    velocity:
-      max-payments: 5
-      window-seconds: 60
-      block-minutes: 10
-
-springdoc:
-  api-docs:
-    path: /v3/api-docs
-  swagger-ui:
-    path: /swagger-ui.html
-
 server:
   port: 8080
+
+paylink:
+  billers:
+    electroco:
+      base-url: ${ELECTROCO_BASE_URL:http://localhost:8091}
+      timeout: ${ELECTROCO_TIMEOUT:10s}
 
 management:
   endpoints:
