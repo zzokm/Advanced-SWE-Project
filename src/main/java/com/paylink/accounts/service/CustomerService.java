@@ -4,6 +4,7 @@ import com.paylink.accounts.persistence.CustomerEntity;
 import com.paylink.accounts.persistence.CustomerRepository;
 import com.paylink.accounts.persistence.WalletEntity;
 import com.paylink.accounts.persistence.WalletRepository;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,24 @@ public class CustomerService {
         WalletEntity wallet = wallets.save(new WalletEntity(customer.getId(), "CUSTOMER"));
         return new RegisteredCustomer(
                 customer.getId(), wallet.getId(), customer.getVerificationLevel());
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerView find(UUID customerId) {
+        CustomerEntity customer =
+                customers.findById(customerId)
+                        .orElseThrow(() -> new CustomerNotFoundException(customerId));
+        UUID walletId =
+                wallets.findByOwnerIdAndOwnerType(customerId, "CUSTOMER")
+                        .map(WalletEntity::getId)
+                        .orElse(null);
+        return new CustomerView(
+                customer.getId(),
+                customer.getName(),
+                customer.getPhone(),
+                customer.getEmail(),
+                customer.getVerificationLevel(),
+                walletId);
     }
 
     private String requireName(String name) {

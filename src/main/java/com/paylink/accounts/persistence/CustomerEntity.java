@@ -13,6 +13,9 @@ import java.util.UUID;
 @Table(name = "customers")
 public class CustomerEntity {
 
+    public static final String BASIC = "BASIC";
+    public static final String VERIFIED = "VERIFIED";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -26,7 +29,7 @@ public class CustomerEntity {
     private String email;
 
     @Column(name = "verification_level", nullable = false)
-    private String verificationLevel = "BASIC";
+    private String verificationLevel = BASIC;
 
     protected CustomerEntity() {}
 
@@ -54,5 +57,9 @@ public class CustomerEntity {
 
     public String getVerificationLevel() {
         return verificationLevel;
+    }
+
+    public void markVerified() {
+        this.verificationLevel = VERIFIED;
     }
 }

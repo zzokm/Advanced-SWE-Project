@@ -17,4 +17,6 @@ public interface WalletRepository extends JpaRepository<WalletEntity, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from WalletEntity w where w.id = :id")
     Optional<WalletEntity> findByIdForUpdate(@Param("id") UUID id);
+
+    Optional<WalletEntity> findByOwnerIdAndOwnerType(UUID ownerId, String ownerType);
 }

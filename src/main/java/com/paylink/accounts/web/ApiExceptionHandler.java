@@ -1,8 +1,11 @@
 package com.paylink.accounts.web;
 
+import com.paylink.accounts.service.AlreadyVerifiedException;
+import com.paylink.accounts.service.CustomerNotFoundException;
 import com.paylink.accounts.service.DuplicatePhoneException;
 import com.paylink.accounts.service.TopUpConflictException;
 import com.paylink.accounts.service.TopUpDeclinedException;
+import com.paylink.accounts.service.VerificationRequestNotFoundException;
 import com.paylink.accounts.service.WalletNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -18,6 +21,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler(WalletNotFoundException.class)
     public ProblemDetail notFound(WalletNotFoundException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler({CustomerNotFoundException.class, VerificationRequestNotFoundException.class})
+    public ProblemDetail notFoundOther(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler({AlreadyVerifiedException.class, IllegalStateException.class})
+    public ProblemDetail stateConflict(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler(DuplicatePhoneException.class)
