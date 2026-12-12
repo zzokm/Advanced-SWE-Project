@@ -1,23 +1,32 @@
 package com.paylink.biller.catalog.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** Exercises catalog API writes against the same PostgreSQL migrations used by the application. */
+/** Exercises the catalog admin API against the same PostgreSQL migrations used by the application. */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 @Transactional
 class BillerAdministrationServiceIntegrationTest {
@@ -39,33 +48,60 @@ class BillerAdministrationServiceIntegrationTest {
                 () -> "org.hibernate.dialect.PostgreSQLDialect");
     }
 
-    @Autowired private BillerAdministrationService administration;
+    @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ObjectMapper objectMapper;
 
     @Test
-    void createsUpdatesDisablesAndAuditsBillerServicesAndInputFields() {
+    void createsUpdatesDisablesAndAuditsBillerServicesAndInputFields() throws Exception {
+        var billerResponse =
+                mvc.perform(
+                                post("/api/v1/admin/billers")
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Onboard water services")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                objectMapper.writeValueAsString(
+                                                        new CreateBillerRequest(
+                                                                "AQUACO", "AquaCo", "SOAP_XML"))))
+                        .andExpect(status().isCreated())
+                        .andReturn();
         BillerAdminView biller =
-                administration.createBiller(
-                        new CreateBillerRequest("AQUACO", "AquaCo", "SOAP_XML"),
-                        "support-7",
-                        "Onboard water services");
+                objectMapper.readValue(
+                        billerResponse.getResponse().getContentAsString(), BillerAdminView.class);
+        mvc.perform(
+                        put("/api/v1/admin/billers/{billerId}", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Rename biller")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new UpdateBillerRequest(
+                                                        "AquaCo Consumer", "SOAP_XML"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("AquaCo Consumer"));
+
+        ServiceAdminRequest serviceRequest =
+                new ServiceAdminRequest(
+                        "Water bill",
+                        "WATER",
+                        new BigDecimal("5.00"),
+                        new BigDecimal("5000.00"),
+                        List.of(
+                                new ServiceAdminRequest.InputFieldRequest(
+                                        "accountNumber", "Account number", "TEXT", true, "[0-9]{8}")));
+        var serviceResponse =
+                mvc.perform(
+                                post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Add water service")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(objectMapper.writeValueAsString(serviceRequest)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
         ServiceAdminView service =
-                administration.createService(
-                        biller.id(),
-                        new ServiceAdminRequest(
-                                "Water bill",
-                                "WATER",
-                                new BigDecimal("5.00"),
-                                new BigDecimal("5000.00"),
-                                List.of(
-                                        new ServiceAdminRequest.InputFieldRequest(
-                                                "accountNumber",
-                                                "Account number",
-                                                "TEXT",
-                                                true,
-                                                "[0-9]{8}"))),
-                        "support-7",
-                        "Add water service");
+                objectMapper.readValue(
+                        serviceResponse.getResponse().getContentAsString(), ServiceAdminView.class);
 
         assertThat(jdbc.queryForObject(
                         "select count(*) from biller_input_fields where service_id = ? and field_name = 'accountNumber'",
@@ -73,32 +109,44 @@ class BillerAdministrationServiceIntegrationTest {
                         service.id()))
                 .isEqualTo(1);
 
+        ServiceAdminRequest updatedRequest =
+                new ServiceAdminRequest(
+                        "Water bill",
+                        "WATER",
+                        new BigDecimal("10.00"),
+                        new BigDecimal("5000.00"),
+                        List.of(
+                                new ServiceAdminRequest.InputFieldRequest(
+                                        "accountNumber", "Account number", "TEXT", true, null)));
+        var updatedResponse =
+                mvc.perform(
+                                put("/api/v1/admin/services/{serviceId}", service.id())
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Adjust service minimum")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(objectMapper.writeValueAsString(updatedRequest)))
+                        .andExpect(status().isOk())
+                        .andReturn();
         ServiceAdminView updated =
-                administration.updateService(
-                        service.id(),
-                        new ServiceAdminRequest(
-                                "Water bill",
-                                "WATER",
-                                new BigDecimal("10.00"),
-                                new BigDecimal("5000.00"),
-                                List.of(
-                                        new ServiceAdminRequest.InputFieldRequest(
-                                                "accountNumber",
-                                                "Account number",
-                                                "TEXT",
-                                                true,
-                                                null))),
-                        "support-7",
-                        "Adjust service minimum");
+                objectMapper.readValue(
+                        updatedResponse.getResponse().getContentAsString(), ServiceAdminView.class);
         assertThat(updated.minimumAmount()).isEqualTo("10.00");
 
-        administration.disableService(service.id(), "support-7", "Service retired");
-        administration.disableBiller(biller.id(), "support-7", "Biller retired");
+        mvc.perform(
+                        delete("/api/v1/admin/services/{serviceId}", service.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Service retired"))
+                .andExpect(status().isNoContent());
+        mvc.perform(
+                        delete("/api/v1/admin/billers/{billerId}", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Biller retired"))
+                .andExpect(status().isNoContent());
 
         assertThat(jdbc.queryForObject(
                         "select count(*) from audit_log where actor_id = 'support-7' and reason is not null",
                         Integer.class))
-                .isEqualTo(5);
+                .isEqualTo(6);
         assertThat(jdbc.queryForObject(
                         "select is_active from services where id = ?", Boolean.class, service.id()))
                 .isFalse();
@@ -108,69 +156,93 @@ class BillerAdministrationServiceIntegrationTest {
     }
 
     @Test
-    void rejectsInvalidAmountRangesAndMissingAuditContext() {
+    void rejectsInvalidAmountRangesAndMissingAuditContext() throws Exception {
+        var billerResponse =
+                mvc.perform(
+                                post("/api/v1/admin/billers")
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Create for test")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                objectMapper.writeValueAsString(
+                                                        new CreateBillerRequest(
+                                                                "TESTCO", "TestCo", "REST_JSON"))))
+                        .andExpect(status().isCreated())
+                        .andReturn();
         BillerAdminView biller =
-                administration.createBiller(
-                        new CreateBillerRequest("TESTCO", "TestCo", "REST_JSON"),
-                        "support-7",
-                        "Create for test");
+                objectMapper.readValue(
+                        billerResponse.getResponse().getContentAsString(), BillerAdminView.class);
 
-        assertThatThrownBy(
-                        () ->
-                                administration.createService(
-                                        biller.id(),
-                                        new ServiceAdminRequest(
-                                                "Invalid",
-                                                "TEST",
-                                                new BigDecimal("20.00"),
-                                                new BigDecimal("10.00"),
-                                                List.of(
-                                                        new ServiceAdminRequest.InputFieldRequest(
-                                                                "account",
-                                                                "Account",
-                                                                "TEXT",
-                                                                true,
-                                                                null))),
-                                        "support-7",
-                                        "Invalid range"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> administration.disableBiller(biller.id(), "", "No actor"))
-                .isInstanceOf(IllegalArgumentException.class);
+        mvc.perform(
+                        post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Invalid range")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ServiceAdminRequest(
+                                                        "Invalid",
+                                                        "TEST",
+                                                        new BigDecimal("20.00"),
+                                                        new BigDecimal("10.00"),
+                                                        List.of(
+                                                                new ServiceAdminRequest.InputFieldRequest(
+                                                                        "account",
+                                                                        "Account",
+                                                                        "TEXT",
+                                                                        true,
+                                                                        null))))))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(
+                        delete("/api/v1/admin/billers/{billerId}", biller.id())
+                                .header("X-Reason", "No actor"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
-    void rejectsDuplicateServiceInputFieldNames() {
+    void rejectsDuplicateServiceInputFieldNames() throws Exception {
+        var billerResponse =
+                mvc.perform(
+                                post("/api/v1/admin/billers")
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Create for test")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                objectMapper.writeValueAsString(
+                                                        new CreateBillerRequest(
+                                                                "TESTCO", "TestCo", "REST_JSON"))))
+                        .andExpect(status().isCreated())
+                        .andReturn();
         BillerAdminView biller =
-                administration.createBiller(
-                        new CreateBillerRequest("TESTCO", "TestCo", "REST_JSON"),
-                        "support-7",
-                        "Create for test");
+                objectMapper.readValue(
+                        billerResponse.getResponse().getContentAsString(), BillerAdminView.class);
 
-        assertThatThrownBy(
-                        () ->
-                                administration.createService(
-                                        biller.id(),
-                                        new ServiceAdminRequest(
-                                                "Duplicate fields",
-                                                "TEST",
-                                                new BigDecimal("5.00"),
-                                                new BigDecimal("20.00"),
-                                                List.of(
-                                                        new ServiceAdminRequest.InputFieldRequest(
-                                                                "account",
-                                                                "Account",
-                                                                "TEXT",
-                                                                true,
-                                                                null),
-                                                        new ServiceAdminRequest.InputFieldRequest(
-                                                                "account",
-                                                                "Other account",
-                                                                "TEXT",
-                                                                false,
-                                                                null))),
-                                        "support-7",
-                                        "Reject duplicate fields"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("must be unique");
+        mvc.perform(
+                        post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Reject duplicate fields")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ServiceAdminRequest(
+                                                        "Duplicate fields",
+                                                        "TEST",
+                                                        new BigDecimal("5.00"),
+                                                        new BigDecimal("20.00"),
+                                                        List.of(
+                                                                new ServiceAdminRequest.InputFieldRequest(
+                                                                        "account",
+                                                                        "Account",
+                                                                        "TEXT",
+                                                                        true,
+                                                                        null),
+                                                                new ServiceAdminRequest.InputFieldRequest(
+                                                                        "account",
+                                                                        "Other account",
+                                                                        "TEXT",
+                                                                        false,
+                                                                        null))))))
+                .andExpect(status().isBadRequest());
     }
 }
