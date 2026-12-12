@@ -1,0 +1,8 @@
+package com.paylink.biller.catalog.admin;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+
+public record UpdateBillerRequest(
+        @NotBlank String name,
+        @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{2,50}") String protocol) {}
