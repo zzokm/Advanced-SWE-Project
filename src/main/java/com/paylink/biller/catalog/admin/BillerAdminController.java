@@ -13,7 +13,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Admin CRUD for the biller catalog (FR-6). */
+/**
+ * Admin CRUD for the biller catalog (FR-6).
+ *
+ * <p>{@code X-Admin-Id} is audit attribution supplied by the caller, not authentication. Add the
+ * agreed authorization mechanism before exposing these routes outside the trusted development
+ * environment.
+ */
 @RestController
 @RequestMapping("/api/v1/admin")
 public class BillerAdminController {

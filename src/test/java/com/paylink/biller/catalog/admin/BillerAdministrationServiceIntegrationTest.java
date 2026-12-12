@@ -137,4 +137,40 @@ class BillerAdministrationServiceIntegrationTest {
         assertThatThrownBy(() -> administration.disableBiller(biller.id(), "", "No actor"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void rejectsDuplicateServiceInputFieldNames() {
+        BillerAdminView biller =
+                administration.createBiller(
+                        new CreateBillerRequest("TESTCO", "TestCo", "REST_JSON"),
+                        "support-7",
+                        "Create for test");
+
+        assertThatThrownBy(
+                        () ->
+                                administration.createService(
+                                        biller.id(),
+                                        new ServiceAdminRequest(
+                                                "Duplicate fields",
+                                                "TEST",
+                                                new BigDecimal("5.00"),
+                                                new BigDecimal("20.00"),
+                                                List.of(
+                                                        new ServiceAdminRequest.InputFieldRequest(
+                                                                "account",
+                                                                "Account",
+                                                                "TEXT",
+                                                                true,
+                                                                null),
+                                                        new ServiceAdminRequest.InputFieldRequest(
+                                                                "account",
+                                                                "Other account",
+                                                                "TEXT",
+                                                                false,
+                                                                null))),
+                                        "support-7",
+                                        "Reject duplicate fields"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be unique");
+    }
 }

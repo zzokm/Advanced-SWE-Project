@@ -106,6 +106,13 @@ public class BillerAdministrationService {
 
     private void replaceInputFields(
             UUID serviceId, List<ServiceAdminRequest.InputFieldRequest> fields) {
+        java.util.Set<String> fieldNames = new java.util.HashSet<>();
+        for (ServiceAdminRequest.InputFieldRequest field : fields) {
+            if (!fieldNames.add(field.fieldName().trim())) {
+                throw new IllegalArgumentException(
+                        "Service input field names must be unique: " + field.fieldName());
+            }
+        }
         jdbc.update("delete from biller_input_fields where service_id = ?", serviceId);
         for (ServiceAdminRequest.InputFieldRequest field : fields) {
             jdbc.update(
@@ -172,8 +179,14 @@ public class BillerAdministrationService {
         if (adminId == null || adminId.isBlank()) {
             throw new IllegalArgumentException("X-Admin-Id is required");
         }
+        if (adminId.trim().length() > 100) {
+            throw new IllegalArgumentException("X-Admin-Id must be at most 100 characters");
+        }
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("X-Reason is required for audit history");
+        }
+        if (reason.trim().length() > 255) {
+            throw new IllegalArgumentException("X-Reason must be at most 255 characters");
         }
     }
 
