@@ -71,7 +71,7 @@ public class BillerAdministrationService {
                         request.serviceType().trim().toUpperCase(java.util.Locale.ROOT),
                         request.minimumAmount(),
                         request.maximumAmount());
-        replaceInputFields(serviceId, request.requiredInputFields());
+        replaceInputFields(serviceId, request.inputFields());
         audit(adminId, "BILLER_SERVICE_CREATED", "SERVICE", serviceId, reason);
         return service(serviceId);
     }
@@ -91,7 +91,7 @@ public class BillerAdministrationService {
                         request.maximumAmount(),
                         serviceId);
         requireChanged(changed, "Service not found: " + serviceId);
-        replaceInputFields(serviceId, request.requiredInputFields());
+        replaceInputFields(serviceId, request.inputFields());
         audit(adminId, "BILLER_SERVICE_UPDATED", "SERVICE", serviceId, reason);
         return service(serviceId);
     }
@@ -111,6 +111,14 @@ public class BillerAdministrationService {
             if (!fieldNames.add(field.fieldName().trim())) {
                 throw new IllegalArgumentException(
                         "Service input field names must be unique: " + field.fieldName());
+            }
+            if (field.validationRegex() != null && !field.validationRegex().isBlank()) {
+                try {
+                    java.util.regex.Pattern.compile(field.validationRegex());
+                } catch (java.util.regex.PatternSyntaxException exception) {
+                    throw new IllegalArgumentException(
+                            "Invalid validationRegex for field: " + field.fieldName(), exception);
+                }
             }
         }
         jdbc.update("delete from biller_input_fields where service_id = ?", serviceId);

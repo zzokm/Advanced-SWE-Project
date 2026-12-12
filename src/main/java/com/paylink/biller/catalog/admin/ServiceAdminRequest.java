@@ -14,7 +14,7 @@ public record ServiceAdminRequest(
         @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{2,50}") String serviceType,
         @NotNull @DecimalMin("0.01") BigDecimal minimumAmount,
         @NotNull @DecimalMin("0.01") BigDecimal maximumAmount,
-        @NotNull List<@Valid InputFieldRequest> requiredInputFields) {
+        @NotNull List<@Valid InputFieldRequest> inputFields) {
 
     public record InputFieldRequest(
             @NotBlank @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,99}") String fieldName,
