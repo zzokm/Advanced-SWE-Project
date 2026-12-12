@@ -195,6 +195,27 @@ class BillerAdministrationServiceIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         mvc.perform(
+                        post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Invalid field validator")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ServiceAdminRequest(
+                                                        "Invalid validator",
+                                                        "TEST",
+                                                        new BigDecimal("5.00"),
+                                                        new BigDecimal("20.00"),
+                                                        List.of(
+                                                                new ServiceAdminRequest.InputFieldRequest(
+                                                                        "account",
+                                                                        "Account",
+                                                                        "TEXT",
+                                                                        true,
+                                                                        "[0-9"))))))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(
                         delete("/api/v1/admin/billers/{billerId}", biller.id())
                                 .header("X-Reason", "No actor"))
                 .andExpect(status().isBadRequest());
