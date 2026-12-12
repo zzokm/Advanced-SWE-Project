@@ -27,7 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Exercises the catalog admin API against the same PostgreSQL migrations used by the application. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 @Transactional
 class BillerAdministrationServiceIntegrationTest {
 
