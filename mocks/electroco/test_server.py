@@ -26,6 +26,12 @@ class SettlementCsvTests(unittest.TestCase):
                 "amount": "10.50",
                 "paidAt": "2026-12-12T14:05:11+02:00",
             },
+            "PAY-55555555-5555-5555-5555-555555555555": {
+                "status": "PAID",
+                "externalReference": "ELEC-PAY-PAY-55555555-5555-5555-5555-555555555555",
+                "amount": "25.00",
+                "paidAt": "2026-12-11T23:30:00+00:00",
+            },
             "PAY-22222222-2222-2222-2222-222222222222": {
                 "status": "FAILED",
                 "externalReference": "ELEC-PAY-PAY-22222222-2222-2222-2222-222222222222",
@@ -50,18 +56,19 @@ class SettlementCsvTests(unittest.TestCase):
             ["payment_reference", "biller_reference", "amount", "paid_at"], reader.fieldnames
         )
         rows = list(reader)
-        self.assertEqual(2, len(rows))
-        self.assertEqual("PAY-11111111-1111-1111-1111-111111111111", rows[0]["payment_reference"])
-        self.assertEqual("350.00", rows[0]["amount"])
+        self.assertEqual(3, len(rows))
+        by_reference = {row["payment_reference"]: row for row in rows}
+        self.assertEqual("350.00", by_reference["PAY-11111111-1111-1111-1111-111111111111"]["amount"])
+        self.assertEqual("2026-12-11T23:30:00+00:00",
+                         by_reference["PAY-55555555-5555-5555-5555-555555555555"]["paid_at"])
 
     def test_drop_switch_removes_an_accepted_row(self):
-        self.assertEqual(1, len(self.rows("drop")))
+        self.assertEqual(2, len(self.rows("drop")))
 
     def test_add_switch_emits_a_reconcilable_discrepancy_row(self):
         rows = self.rows("add")
-        discrepancy = rows[-1]
-        self.assertEqual(3, len(rows))
-        self.assertEqual("PAY-00000000-0000-0000-0000-000000000000", discrepancy["payment_reference"])
+        self.assertEqual(4, len(rows))
+        discrepancy = next(row for row in rows if row["payment_reference"] == "PAY-00000000-0000-0000-0000-000000000000")
         self.assertEqual("1.00", discrepancy["amount"])
         self.assertTrue(discrepancy["paid_at"].endswith("+02:00"))
 

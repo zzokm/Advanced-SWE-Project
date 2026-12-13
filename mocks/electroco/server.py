@@ -28,15 +28,16 @@ def settlement_csv(day, payments, discrepancy="none"):
         paid_at = datetime.fromisoformat(payment["paidAt"])
         if paid_at.astimezone(CAIRO).date() != day:
             continue
-        rows.append((reference, payment["externalReference"], payment["amount"], payment["paidAt"]))
-    rows.sort(key=lambda row: (row[3], row[0]))
+        rows.append((paid_at, (reference, payment["externalReference"], payment["amount"], payment["paidAt"])))
+    rows.sort(key=lambda row: (row[0], row[1][0]))
     if discrepancy == "drop" and rows:
         rows.pop()
     elif discrepancy == "add":
         fake_reference = "PAY-00000000-0000-0000-0000-000000000000"
-        rows.append((fake_reference, f"ELEC-PAY-{fake_reference}", "1.00",
-                     datetime.combine(day, datetime.min.time(), CAIRO).isoformat(timespec="seconds")))
-    for row in rows:
+        fake_paid_at = datetime.combine(day, datetime.min.time(), CAIRO)
+        rows.append((fake_paid_at, (fake_reference, f"ELEC-PAY-{fake_reference}", "1.00",
+                                    fake_paid_at.isoformat(timespec="seconds"))))
+    for _, row in rows:
         writer.writerow(row)
     return output.getvalue()
 
