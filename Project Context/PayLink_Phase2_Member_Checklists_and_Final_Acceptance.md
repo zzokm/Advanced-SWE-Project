@@ -11,7 +11,7 @@ AI assistants used to implement or document project work must update this checkl
 - Keep each member’s full task details and evidence notes in this checklist. Keep the full task definitions, owners and every direct **Blocked by** / **Blocks** relationship in the canonical register only.
 - Do not repeat blocker explanations or dependency lists here. When a checklist entry needs to point to a dependency, name the exact task ID and direct the reader to the register.
 - Keep IDs and statuses consistent between both files; check that every register task appears in the appropriate member, shared or unassigned section.
-- For every complete `[x]` or partial `[~]` task, put linked PR number(s) immediately before the task ID using `[PR #N](https://github.com/zzokm/Advanced-SWE-Project/pull/N) **TASK-ID**`. Link every number, use the PRs that support the current status, and include multiple links when evidence spans PRs.
+- For every complete `[x]` or partial `[~]` task, link relevant PR numbers in the task’s detail/evidence text. Keep those PR links in the description after the task ID; do not put PR links before the ID. Link each PR number and include multiple links when evidence spans PRs.
 - `[x]` means complete on merged `main`; `[~]` means partial or pending review/merge; `[ ]` means incomplete or not evidenced. Never describe unmerged PR work as complete.
 - Refresh the status snapshot only after checking the repository and relevant PR/CI state; record the branch/head, review and CI evidence accurately.
 - Update affected member, shared/unassigned and final-acceptance sections. Preserve requirement IDs and hard-case criteria; do not invent scope or silently change ownership.
@@ -31,18 +31,18 @@ AI assistants used to implement or document project work must update this checkl
 - [ ] **U-DEC-01 — ElectroCo v2 contract.** Approve changed wire fields, pounds-to-piasters representation/rounding, signing canonicalization and key configuration.
 - [ ] **U-DEC-02 — TopUpNet callback contract.** Approve payload, signature/authentication, validation and duplicate identifier.
 - [ ] **U-DEC-03 — FR-27 refund policy and owner.** Decide completed-payment refund scope and approval flow against the brief's final `Completed` state.
-- [~] [PR #19](https://github.com/zzokm/Advanced-SWE-Project/pull/19) **U-DEC-04 — Admin authorization/audit identity.** Andrew's ADR-005 proposes role headers and is pending team review; trusted headers enforce roles but are not caller authentication.
+- [~] **U-DEC-04 — Admin authorization/audit identity.** Andrew's role-header proposal is recorded in [PR #19](https://github.com/zzokm/Advanced-SWE-Project/pull/19) and pending team review; trusted headers enforce roles but are not caller authentication.
 
 ## Roaa — Accounts & Wallet; Fees & Commissions
 
 Owns customers, verification, wallet, ledger, holds, top-ups, refund wallet work, fees and commissions. Requirements include FR-1–5, FR-16 and FR-17. Pattern: Strategy. TDD feature: ledger balance. Wallet hard case: #4.
 
-- [x] [PR #11](https://github.com/zzokm/Advanced-SWE-Project/pull/11) [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14) **R-WAL-01 — Registration, verification, wallet/ledger persistence and balance API (FR-1–5).** Present in merged [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14) and related merged account work.
-- [x] [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14) **R-WAL-02 — Wallet contract and ledger-derived balance:** `getBalances`, `credit`, `hold`, `release`, `charge`; exact decimal money and idempotent transaction references. Merged in [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14).
-- [x] [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14) **R-WAL-03 — Top-up and wallet transaction history (FR-3, FR-4).** Merged in [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14).
+- [x] **R-WAL-01 — Registration, verification, wallet/ledger persistence and balance API (FR-1–5).** Registration/wallet setup are in merged [PR #11](https://github.com/zzokm/Advanced-SWE-Project/pull/11) and [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14).
+- [x] **R-WAL-02 — Wallet contract and ledger-derived balance:** `getBalances`, `credit`, `hold`, `release`, `charge`; exact decimal money and idempotent transaction references. Merged in [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14).
+- [x] **R-WAL-03 — Top-up and wallet transaction history (FR-3, FR-4).** Merged in [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14).
 - [ ] **R-WAL-04 — Wallet concurrency and hard case #4.** Test concurrent spending cannot produce a negative available balance.
-- [x] [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13) **R-FEE-01 — Fixed, percentage, tiered and promotional fee strategies/configuration (FR-16).** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
-- [~] [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13) **R-FEE-02 — 40% agent commission after completed payment only (FR-17).** Calculator/service is merged; the completion trigger and exactly-once integration are not evidenced.
+- [x] **R-FEE-01 — Fixed, percentage, tiered and promotional fee strategies/configuration (FR-16).** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
+- [~] **R-FEE-02 — 40% agent commission after completed payment only (FR-17).** Calculator/service merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); the completion trigger and exactly-once integration are not evidenced.
 - [ ] **R-REF-01 — Wallet side of approved completed-payment refund (FR-27).**
 - [ ] **R-TDD-01 — Ledger-balance TDD evidence.** Show failing test → implementation → cleanup in history.
 - [ ] **R-STR-01 — Strategy pattern note.** Include problem, before-code, AI prompt/answer, critique, final code and folder map.
@@ -54,28 +54,28 @@ Owns customers, verification, wallet, ledger, holds, top-ups, refund wallet work
 
 Owns inquiry/pay orchestration, payment lifecycle, idempotency, retries and fraud. Requirements include FR-8–13, FR-18 and FR-19. Patterns: State and Chain of Responsibility. TDD feature: payment state machine. Hard cases: #1 and #2.
 
-- [x] [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13) [PR #21](https://github.com/zzokm/Advanced-SWE-Project/pull/21) **J-PAY-01 — Inquiry/payment persistence, idempotency, state machine, hold/charge/release, limits and fraud (FR-8–13, FR-18–19).** Baseline merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); bill-amount-only fix merged in [PR #21](https://github.com/zzokm/Advanced-SWE-Project/pull/21) (`d6d00ba`).
-- [~] [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13) [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) **J-PAY-02 — Unknown status-query retries after 1/5/15 minutes (FR-13; hard case #2).** Scheduler is merged, but still resubmits via `submitPayment`. [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) exposes timed `queryStatus`; Joy's retry worker must use it.
+- [x] **J-PAY-01 — Inquiry/payment persistence, idempotency, state machine, hold/charge/release, limits and fraud (FR-8–13, FR-18–19).** Baseline merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); bill-amount-only fix merged in [PR #21](https://github.com/zzokm/Advanced-SWE-Project/pull/21) (`d6d00ba`).
+- [~] **J-PAY-02 — Unknown status-query retries after 1/5/15 minutes (FR-13; hard case #2).** Scheduler merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13), but still resubmits via `submitPayment`. [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) exposes timed `queryStatus`; Joy's retry worker must use it.
 - [ ] **J-CB-01 — Idempotent payment-state update operation for TopUpNet callback (FR-14; hard case #6).**
 - [ ] **J-REF-01 — Payment side of approved completed-payment refund.** Keep `Completed` final.
 - [ ] **J-INT-01 — Payment API/database integration journey/tests.**
-- [~] [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13) **J-OPENAPI-01 — OpenAPI for at least 20 REST endpoints.** Springdoc/current endpoints exist; full inventory and threshold are unverified.
+- [~] **J-OPENAPI-01 — OpenAPI for at least 20 REST endpoints.** Springdoc and current endpoints came in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); full inventory and threshold are unverified.
 - [ ] **J-TDD-01 — Payment-state TDD evidence.** Show failing test → implementation → cleanup.
-- [x] [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13) **J-PAT-01 — State and Chain of Responsibility pattern notes.** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
+- [x] **J-PAT-01 — State and Chain of Responsibility pattern notes.** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
 
 
 ## Yehia — Biller Catalog and Biller Integration
 
 Owns catalog, adapters, three mock billers and TopUpNet callback integration. Requirements include FR-6, FR-7 and FR-14–15. Pattern: Adapter and Factory. TDD feature: ElectroCo adapter/timeout. Hard cases: #3, #6 and #8.
 
-- [~] [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) **Y-CAT-01 — Active biller list with biller/service UUIDs and required fields (FR-7).** Existing list is merged; [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) adds IDs and tests, CI passed but it is unmerged.
-- [x] [PR #15](https://github.com/zzokm/Advanced-SWE-Project/pull/15) **Y-PAT-01 — Adapter/Factory pattern note.** Merged in [PR #15](https://github.com/zzokm/Advanced-SWE-Project/pull/15); bridge status and limits are refreshed in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23).
-- [~] [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) **Y-ADM-01 — Admin add/edit/enable/disable billers, services and input fields with reason audit (FR-6).** Implemented with API tests in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); CI passed, changes-requested review remains. `X-Admin-Id` is attribution, not authentication.
-- [~] [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) **Y-INT-01 — Catalog admin API/database evidence.** PostgreSQL Testcontainers test is in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); CI passed. Full journey ownership/evidence remains under U-TEST-01.
-- [~] [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) **Y-BRIDGE-01 — Connect catalog IDs to gateway factory and inquiry/pay/status; validate and persist customer input.** Implemented in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) at `333fc71`; CI #49156869178 passed, but PR is unmerged.
-- [~] [PR #12](https://github.com/zzokm/Advanced-SWE-Project/pull/12) [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) **Y-ELE-01 — ElectroCo v1 adapter/timeout/mock and settlement export.** Adapter/mock merged in [PR #12](https://github.com/zzokm/Advanced-SWE-Project/pull/12); settlement CSV endpoint is in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22), CI passed but awaits merge/review.
-- [~] [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) **Y-SETTLE-01 — Daily settlement CSV endpoint and configurable discrepancy rows (FR-26 demo).** ElectroCo endpoint and four Python tests are in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) at `96df8a6`; CI #49154584997 passed.
-- [~] [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) **Y-FAIL-01 — Resolve biller name by UUID and normalize provider errors to stable customer-safe codes (FR-22).** Initial lookup/taxonomy/ElectroCo mapping are in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22); Payment API/persistence propagation is in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23). Both PRs are unmerged; Andrew review of the code set and other adapters' mappings remain.
+- [~] **Y-CAT-01 — Active biller list with biller/service UUIDs and required fields (FR-7).** Existing list is merged; [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) adds IDs and tests, CI passed but it is unmerged.
+- [x] **Y-PAT-01 — Adapter/Factory pattern note.** Merged in [PR #15](https://github.com/zzokm/Advanced-SWE-Project/pull/15); bridge status and limits are refreshed in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23).
+- [~] **Y-ADM-01 — Admin add/edit/enable/disable billers, services and input fields with reason audit (FR-6).** Implemented with API tests in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); CI passed, changes-requested review remains. `X-Admin-Id` is attribution, not authentication.
+- [~] **Y-INT-01 — Catalog admin API/database evidence.** PostgreSQL Testcontainers test is in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); CI passed. Full journey ownership/evidence remains under U-TEST-01.
+- [~] **Y-BRIDGE-01 — Connect catalog IDs to gateway factory and inquiry/pay/status; validate and persist customer input.** Implemented in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) at `333fc71`; CI #49156869178 passed, but PR is unmerged.
+- [~] **Y-ELE-01 — ElectroCo v1 adapter/timeout/mock and settlement export.** Adapter/mock merged in [PR #12](https://github.com/zzokm/Advanced-SWE-Project/pull/12); settlement CSV endpoint is in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22), CI passed but awaits merge/review.
+- [~] **Y-SETTLE-01 — Daily settlement CSV endpoint and configurable discrepancy rows (FR-26 demo).** ElectroCo endpoint and four Python tests are in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) at `96df8a6`; CI #49154584997 passed.
+- [~] **Y-FAIL-01 — Resolve biller name by UUID and normalize provider errors to stable customer-safe codes (FR-22).** Initial lookup/taxonomy/ElectroCo mapping are in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22); Payment API/persistence propagation is in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23). Both PRs are unmerged; Andrew review of the code set and other adapters' mappings remain.
 - [ ] **Y-AQUA-01 — AquaCo XML adapter/mock, known errors/refusal and 2–4 second response (hard case #3).** An internal proposal exists, but is not approved.
 - [ ] **Y-TOP-01 — TopUpNet initial request/accepted-response adapter.**
 - [ ] **Y-CB-01 — TopUpNet async adapter/mock and authenticated, duplicate-safe callback (FR-14; hard case #6).**
@@ -89,13 +89,13 @@ Owns catalog, adapters, three mock billers and TopUpNet callback integration. Re
 
 Owns notifications, reconciliation, audit, support/admin endpoints, config and broker. Requirements include FR-20–26 and FR-28. Pattern: Observer. TDD feature: notification retry. Hard cases: #5 and #7.
 
-- [~] [PR #19](https://github.com/zzokm/Advanced-SWE-Project/pull/19) **A-EVT-01 — Event names/payloads and lifecycle event publication.** Event contract/ADR-004 are recorded in merged [PR #19](https://github.com/zzokm/Advanced-SWE-Project/pull/19); payment publishers and consumers are not implemented.
+- [~] **A-EVT-01 — Event names/payloads and lifecycle event publication.** Event contract/ADR-004 are recorded in merged [PR #19](https://github.com/zzokm/Advanced-SWE-Project/pull/19); payment publishers and consumers are not implemented.
 - [ ] **A-NOT-01 — SMS/email/push stubs, templates, retry and undelivered status (FR-22/23; hard case #5).**
-- [~] [PR #20](https://github.com/zzokm/Advanced-SWE-Project/pull/20) **A-BROKER-01 — RabbitMQ in Compose and Notification/Reconciliation consumption.** RabbitMQ container/health check merged in [PR #20](https://github.com/zzokm/Advanced-SWE-Project/pull/20); publishers/consumers, bounded retries and dead-letter handling remain.
-- [~] [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14) [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) **A-AUD-01 — Audit every money movement/admin action with actor, time and reason (FR-25).** Ledger and catalog admin audit records exist in separate modules; end-to-end 100% completeness and role enforcement are not evidenced.
+- [~] **A-BROKER-01 — RabbitMQ in Compose and Notification/Reconciliation consumption.** RabbitMQ container/health check merged in [PR #20](https://github.com/zzokm/Advanced-SWE-Project/pull/20); publishers/consumers, bounded retries and dead-letter handling remain.
+- [~] **A-AUD-01 — Audit every money movement/admin action with actor, time and reason (FR-25).** Ledger audit is in [PR #14](https://github.com/zzokm/Advanced-SWE-Project/pull/14) and catalog admin audit is in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); end-to-end 100% completeness and role enforcement are not evidenced.
 - [ ] **A-CB-01 — Callback duplicate audit/event convention.**
 - [ ] **A-SUP-01 — Support payment search/history, block/unblock, runtime fee/limit config and daily totals (FR-20/21/24/28).**
-- [~] [PR #18](https://github.com/zzokm/Advanced-SWE-Project/pull/18) [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) **A-REC-01 — Nightly settlement reconciliation and discrepancy report (FR-26; hard case #7).** CSV contract is merged in [PR #18](https://github.com/zzokm/Advanced-SWE-Project/pull/18); ElectroCo mock endpoint is in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22); worker/report are not evidenced.
+- [~] **A-REC-01 — Nightly settlement reconciliation and discrepancy report (FR-26; hard case #7).** CSV contract is merged in [PR #18](https://github.com/zzokm/Advanced-SWE-Project/pull/18); ElectroCo mock endpoint is in [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22); worker/report are not evidenced.
 - [ ] **A-INT-01 — API/database evidence for events, audit and reconciliation.**
 - [ ] **A-TDD-01 — Notification retry TDD evidence and Observer note/map.**
 
@@ -105,8 +105,8 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 - [ ] **U-DEC-01 — ElectroCo v2 contract decision.** Team/instructor must settle the omitted field/signing rules.
 - [ ] **U-DEC-02 — TopUpNet callback contract decision.** Team/Joy/Andrew must approve payload, auth, validation and duplicate identifier.
 - [ ] **U-DEC-03 — FR-27 scope and ownership.** Team/instructor must reconcile requested completed-payment refund with final `Completed` state.
-- [~] [PR #19](https://github.com/zzokm/Advanced-SWE-Project/pull/19) **U-DEC-04 — Admin authorization/audit identity decision.** Andrew has an ADR proposal; team review is pending.
-- [~] [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) **U-TEST-01 — Assign cross-module API/database test owner and environment.** Yehia's catalog Testcontainers test is in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); the full journey owner remains unassigned.
+- [~] **U-DEC-04 — Admin authorization/audit identity decision.** Andrew has an ADR proposal; team review is pending.
+- [~] **U-TEST-01 — Assign cross-module API/database test owner and environment.** Yehia's catalog Testcontainers test is in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); the full journey owner remains unassigned.
 - [ ] **U-INT-01 — In-container full API/database acceptance journey.** Owner unassigned unless team assigns it.
 - [ ] **U-FE-01 — Simple web frontend (not CLI).** Owner unassigned.
 - [ ] **U-PERF-01 — Sustained 100 payments/sec measurement.** Owner unassigned.
