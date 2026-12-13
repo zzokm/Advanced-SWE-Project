@@ -23,6 +23,9 @@ spring:
     port: ${SPRING_RABBITMQ_PORT:5672}
     username: ${SPRING_RABBITMQ_USERNAME:paylink}
     password: ${SPRING_RABBITMQ_PASSWORD:paylink}
+    listener:
+      simple:
+        default-requeue-rejected: false
 
 server:
   port: 8080
