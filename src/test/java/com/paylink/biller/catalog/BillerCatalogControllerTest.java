@@ -21,10 +21,15 @@ class BillerCatalogControllerTest {
 
     @Test
     void listsActiveBillersAtVersionedApiPath() throws Exception {
-        when(catalog.listActive()).thenReturn(List.of(new BillerSummary("ELECTROCO", "ElectroCo", "REST_JSON", true,
-                new java.util.ArrayList<>())));
+        var service = new BillerSummary.ServiceSummary(java.util.UUID.randomUUID(), "Electricity bill",
+                "ELECTRICITY", "5.00", "10000.00", new java.util.ArrayList<>());
+        when(catalog.listActive()).thenReturn(List.of(new BillerSummary(java.util.UUID.randomUUID(),
+                "ELECTROCO", "ElectroCo", "REST_JSON", true,
+                new java.util.ArrayList<>(List.of(service)))));
         mvc.perform(get("/api/v1/billers"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].code").value("ELECTROCO"));
+                .andExpect(jsonPath("$[0].id").exists())
+                .andExpect(jsonPath("$[0].code").value("ELECTROCO"))
+                .andExpect(jsonPath("$[0].services[0].id").exists());
     }
 }
