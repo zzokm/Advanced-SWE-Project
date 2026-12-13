@@ -45,6 +45,32 @@ class BillerAdminControllerTest {
     }
 
     @Test
+    void enablesBillerAndServiceWithAuditContext() throws Exception {
+        UUID billerId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        when(administration.enableBiller(eq(billerId), eq("admin-1"), eq("Restore partner")))
+                .thenReturn(new BillerAdminView(billerId, "AQUACO", "AquaCo", "SOAP_XML", true));
+        when(administration.enableService(eq(serviceId), eq("admin-1"), eq("Restore service")))
+                .thenReturn(
+                        new ServiceAdminView(
+                                serviceId, billerId, "Water bill", "WATER", "5.00", "500.00", true));
+
+        mvc.perform(post("/api/v1/admin/billers/{billerId}/enable", billerId)
+                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Reason", "Restore partner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(billerId.toString()))
+                .andExpect(jsonPath("$.active").value(true));
+
+        mvc.perform(post("/api/v1/admin/services/{serviceId}/enable", serviceId)
+                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Reason", "Restore service"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(serviceId.toString()))
+                .andExpect(jsonPath("$.active").value(true));
+    }
+
+    @Test
     void rejectsMalformedBillerRequest() throws Exception {
         mvc.perform(post("/api/v1/admin/billers")
                         .header("X-Admin-Id", "admin-1")
@@ -54,5 +80,34 @@ class BillerAdminControllerTest {
                                 {"code":"bad code!","name":"","protocol":"REST_JSON"}
                                 """))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void enablesBillerAndServiceAndCarriesAdminAuditContext() throws Exception {
+        UUID billerId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        when(administration.enableBiller(billerId, "admin-1", "Re-enable partner"))
+                .thenReturn(new BillerAdminView(billerId, "AQUACO", "AquaCo", "SOAP_XML", true));
+        when(administration.enableService(serviceId, "admin-1", "Re-enable service"))
+                .thenReturn(
+                        new ServiceAdminView(
+                                serviceId, billerId, "Water bill", "WATER", "5.00", "5000.00", true));
+
+        mvc.perform(post("/api/v1/admin/billers/{billerId}/enable", billerId)
+                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Reason", "Re-enable partner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(billerId.toString()))
+                .andExpect(jsonPath("$.active").value(true));
+
+        mvc.perform(post("/api/v1/admin/services/{serviceId}/enable", serviceId)
+                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Reason", "Re-enable service"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(serviceId.toString()))
+                .andExpect(jsonPath("$.active").value(true));
+
+        verify(administration).enableBiller(billerId, "admin-1", "Re-enable partner");
+        verify(administration).enableService(serviceId, "admin-1", "Re-enable service");
     }
 }

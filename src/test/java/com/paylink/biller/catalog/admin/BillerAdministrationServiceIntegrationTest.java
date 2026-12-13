@@ -27,7 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Exercises the catalog admin API against the same PostgreSQL migrations used by the application. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @Transactional
 class BillerAdministrationServiceIntegrationTest {
 
@@ -144,15 +144,35 @@ class BillerAdministrationServiceIntegrationTest {
                 .andExpect(status().isNoContent());
 
         assertThat(jdbc.queryForObject(
-                        "select count(*) from audit_log where actor_id = 'support-7' and reason is not null",
-                        Integer.class))
-                .isEqualTo(6);
-        assertThat(jdbc.queryForObject(
                         "select is_active from services where id = ?", Boolean.class, service.id()))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "select is_active from billers where id = ?", Boolean.class, biller.id()))
                 .isFalse();
+
+        mvc.perform(
+                        post("/api/v1/admin/billers/{billerId}/enable", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Biller restored"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+        mvc.perform(
+                        post("/api/v1/admin/services/{serviceId}/enable", service.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Service restored"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from audit_log where actor_id = 'support-7' and reason is not null",
+                        Integer.class))
+                .isEqualTo(8);
+        assertThat(jdbc.queryForObject(
+                        "select is_active from services where id = ?", Boolean.class, service.id()))
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "select is_active from billers where id = ?", Boolean.class, biller.id()))
+                .isTrue();
     }
 
     @Test
@@ -182,7 +202,7 @@ class BillerAdministrationServiceIntegrationTest {
                                         objectMapper.writeValueAsString(
                                                 new ServiceAdminRequest(
                                                         "Invalid",
-                                                        "TEST",
+                                                        "WATER",
                                                         new BigDecimal("20.00"),
                                                         new BigDecimal("10.00"),
                                                         List.of(
@@ -203,7 +223,7 @@ class BillerAdministrationServiceIntegrationTest {
                                         objectMapper.writeValueAsString(
                                                 new ServiceAdminRequest(
                                                         "Invalid validator",
-                                                        "TEST",
+                                                        "WATER",
                                                         new BigDecimal("5.00"),
                                                         new BigDecimal("20.00"),
                                                         List.of(
@@ -248,7 +268,7 @@ class BillerAdministrationServiceIntegrationTest {
                                         objectMapper.writeValueAsString(
                                                 new ServiceAdminRequest(
                                                         "Duplicate fields",
-                                                        "TEST",
+                                                        "WATER",
                                                         new BigDecimal("5.00"),
                                                         new BigDecimal("20.00"),
                                                         List.of(
@@ -264,6 +284,91 @@ class BillerAdministrationServiceIntegrationTest {
                                                                         "TEXT",
                                                                         false,
                                                                         null))))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsUnsupportedServiceTypeAndDuplicateServiceNamesUnderSameBiller() throws Exception {
+        var billerResponse =
+                mvc.perform(
+                                post("/api/v1/admin/billers")
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Create for validation tests")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                objectMapper.writeValueAsString(
+                                                        new CreateBillerRequest(
+                                                                "POWERCO", "PowerCo", "REST_JSON"))))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        BillerAdminView biller =
+                objectMapper.readValue(
+                        billerResponse.getResponse().getContentAsString(), BillerAdminView.class);
+
+        mvc.perform(
+                        post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Unsupported service type")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ServiceAdminRequest(
+                                                        "Cable TV",
+                                                        "CABLE",
+                                                        new BigDecimal("5.00"),
+                                                        new BigDecimal("500.00"),
+                                                        List.of()))))
+                .andExpect(status().isBadRequest());
+
+        var firstServiceResponse =
+                mvc.perform(
+                                post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                        .header("X-Admin-Id", "support-7")
+                                        .header("X-Reason", "Add electricity service")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                objectMapper.writeValueAsString(
+                                                        new ServiceAdminRequest(
+                                                                "Home Bill",
+                                                                "ELECTRICITY",
+                                                                new BigDecimal("5.00"),
+                                                                new BigDecimal("500.00"),
+                                                                List.of()))))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        ServiceAdminView firstService =
+                objectMapper.readValue(
+                        firstServiceResponse.getResponse().getContentAsString(),
+                        ServiceAdminView.class);
+
+        mvc.perform(
+                        put("/api/v1/admin/services/{serviceId}", firstService.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Unsupported type on update")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ServiceAdminRequest(
+                                                        "Home Bill",
+                                                        "UNKNOWN",
+                                                        new BigDecimal("5.00"),
+                                                        new BigDecimal("500.00"),
+                                                        List.of()))))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(
+                        post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Admin-Id", "support-7")
+                                .header("X-Reason", "Duplicate service name")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        objectMapper.writeValueAsString(
+                                                new ServiceAdminRequest(
+                                                        " home bill ",
+                                                        "ELECTRICITY",
+                                                        new BigDecimal("10.00"),
+                                                        new BigDecimal("500.00"),
+                                                        List.of()))))
                 .andExpect(status().isBadRequest());
     }
 }

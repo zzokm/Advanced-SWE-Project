@@ -1,7 +1,10 @@
 package com.paylink.biller.catalog.admin;
 
+import com.paylink.fees.api.ServiceCategory;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,14 +23,14 @@ public class BillerAdministrationService {
     @Transactional
     public BillerAdminView createBiller(CreateBillerRequest request, String adminId, String reason) {
         requireAdminContext(adminId, reason);
-        String code = request.code().trim().toUpperCase(java.util.Locale.ROOT);
+        String code = request.code().trim().toUpperCase(Locale.ROOT);
         UUID id =
                 jdbc.queryForObject(
                         "insert into billers (code, name, protocol, is_active) values (?, ?, ?, true) returning id",
                         UUID.class,
                         code,
                         request.name().trim(),
-                        request.protocol().trim().toUpperCase(java.util.Locale.ROOT));
+                        request.protocol().trim().toUpperCase(Locale.ROOT));
         audit(adminId, "BILLER_CREATED", "BILLER", id, reason);
         return biller(id);
     }
@@ -40,7 +43,7 @@ public class BillerAdministrationService {
                 jdbc.update(
                         "update billers set name = ?, protocol = ?, updated_at = CURRENT_TIMESTAMP where id = ?",
                         request.name().trim(),
-                        request.protocol().trim().toUpperCase(java.util.Locale.ROOT),
+                        request.protocol().trim().toUpperCase(Locale.ROOT),
                         billerId);
         requireChanged(changed, "Biller not found: " + billerId);
         audit(adminId, "BILLER_UPDATED", "BILLER", billerId, reason);
@@ -50,9 +53,24 @@ public class BillerAdministrationService {
     @Transactional
     public void disableBiller(UUID billerId, String adminId, String reason) {
         requireAdminContext(adminId, reason);
-        int changed = jdbc.update("update billers set is_active = false where id = ?", billerId);
+        int changed =
+                jdbc.update(
+                        "update billers set is_active = false, updated_at = CURRENT_TIMESTAMP where id = ?",
+                        billerId);
         requireChanged(changed, "Biller not found: " + billerId);
         audit(adminId, "BILLER_DISABLED", "BILLER", billerId, reason);
+    }
+
+    @Transactional
+    public BillerAdminView enableBiller(UUID billerId, String adminId, String reason) {
+        requireAdminContext(adminId, reason);
+        int changed =
+                jdbc.update(
+                        "update billers set is_active = true, updated_at = CURRENT_TIMESTAMP where id = ?",
+                        billerId);
+        requireChanged(changed, "Biller not found: " + billerId);
+        audit(adminId, "BILLER_ENABLED", "BILLER", billerId, reason);
+        return biller(billerId);
     }
 
     @Transactional
@@ -60,15 +78,18 @@ public class BillerAdministrationService {
             UUID billerId, ServiceAdminRequest request, String adminId, String reason) {
         requireAdminContext(adminId, reason);
         validateAmounts(request.minimumAmount(), request.maximumAmount());
+        String serviceType = normalizeServiceType(request.serviceType());
+        String serviceName = request.name().trim();
         requireBiller(billerId);
+        requireUniqueServiceName(billerId, serviceName, null);
         UUID serviceId =
                 jdbc.queryForObject(
                         "insert into services (biller_id, name, service_type, min_amount, max_amount, is_active) "
                                 + "values (?, ?, ?, ?, ?, true) returning id",
                         UUID.class,
                         billerId,
-                        request.name().trim(),
-                        request.serviceType().trim().toUpperCase(java.util.Locale.ROOT),
+                        serviceName,
+                        serviceType,
                         request.minimumAmount(),
                         request.maximumAmount());
         replaceInputFields(serviceId, request.inputFields());
@@ -81,12 +102,16 @@ public class BillerAdministrationService {
             UUID serviceId, ServiceAdminRequest request, String adminId, String reason) {
         requireAdminContext(adminId, reason);
         validateAmounts(request.minimumAmount(), request.maximumAmount());
+        String serviceType = normalizeServiceType(request.serviceType());
+        String serviceName = request.name().trim();
+        UUID billerId = requireServiceBillerId(serviceId);
+        requireUniqueServiceName(billerId, serviceName, serviceId);
         int changed =
                 jdbc.update(
                         "update services set name = ?, service_type = ?, min_amount = ?, max_amount = ? "
                                 + "where id = ?",
-                        request.name().trim(),
-                        request.serviceType().trim().toUpperCase(java.util.Locale.ROOT),
+                        serviceName,
+                        serviceType,
                         request.minimumAmount(),
                         request.maximumAmount(),
                         serviceId);
@@ -102,6 +127,15 @@ public class BillerAdministrationService {
         int changed = jdbc.update("update services set is_active = false where id = ?", serviceId);
         requireChanged(changed, "Service not found: " + serviceId);
         audit(adminId, "BILLER_SERVICE_DISABLED", "SERVICE", serviceId, reason);
+    }
+
+    @Transactional
+    public ServiceAdminView enableService(UUID serviceId, String adminId, String reason) {
+        requireAdminContext(adminId, reason);
+        int changed = jdbc.update("update services set is_active = true where id = ?", serviceId);
+        requireChanged(changed, "Service not found: " + serviceId);
+        audit(adminId, "BILLER_SERVICE_ENABLED", "SERVICE", serviceId, reason);
+        return service(serviceId);
     }
 
     private void replaceInputFields(
@@ -130,7 +164,7 @@ public class BillerAdministrationService {
                     serviceId,
                     field.fieldName().trim(),
                     field.label().trim(),
-                    field.fieldType().trim().toUpperCase(java.util.Locale.ROOT),
+                    field.fieldType().trim().toUpperCase(Locale.ROOT),
                     field.required(),
                     blankToNull(field.validationRegex()));
         }
@@ -169,6 +203,52 @@ public class BillerAdministrationService {
         Integer count = jdbc.queryForObject("select count(*) from billers where id = ?", Integer.class, billerId);
         if (count == null || count == 0) {
             throw new CatalogEntityNotFoundException("Biller not found: " + billerId);
+        }
+    }
+
+    private UUID requireServiceBillerId(UUID serviceId) {
+        List<UUID> billerIds =
+                jdbc.query(
+                        "select biller_id from services where id = ?",
+                        (rs, row) -> rs.getObject("biller_id", UUID.class),
+                        serviceId);
+        if (billerIds.isEmpty()) {
+            throw new CatalogEntityNotFoundException("Service not found: " + serviceId);
+        }
+        return billerIds.getFirst();
+    }
+
+    private void requireUniqueServiceName(UUID billerId, String serviceName, UUID excludeServiceId) {
+        Integer duplicates =
+                excludeServiceId == null
+                        ? jdbc.queryForObject(
+                                "select count(*) from services where biller_id = ? and lower(trim(name)) = lower(?)",
+                                Integer.class,
+                                billerId,
+                                serviceName)
+                        : jdbc.queryForObject(
+                                "select count(*) from services where biller_id = ? and lower(trim(name)) = lower(?) and id <> ?",
+                                Integer.class,
+                                billerId,
+                                serviceName,
+                                excludeServiceId);
+        if (duplicates != null && duplicates > 0) {
+            throw new IllegalArgumentException(
+                    "Service name already exists for this biller: " + serviceName);
+        }
+    }
+
+    private String normalizeServiceType(String serviceType) {
+        String normalized = serviceType == null ? "" : serviceType.trim().toUpperCase(Locale.ROOT);
+        try {
+            return ServiceCategory.valueOf(normalized).name();
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(
+                    "Unsupported serviceType: "
+                            + serviceType
+                            + ". Supported values: "
+                            + Arrays.toString(ServiceCategory.values()),
+                    exception);
         }
     }
 
