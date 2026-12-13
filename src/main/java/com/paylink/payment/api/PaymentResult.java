@@ -13,4 +13,15 @@ public record PaymentResult(
         BigDecimal totalAmount,
         String message,
         String failureCode,
-        String failureReason) {}
+        String failureReason) {
+    public PaymentResult(
+            UUID paymentId,
+            String reference,
+            PaymentStatus status,
+            BigDecimal billAmount,
+            BigDecimal feeAmount,
+            BigDecimal totalAmount,
+            String message) {
+        this(paymentId, reference, status, billAmount, feeAmount, totalAmount, message, null, null);
+    }
+}
