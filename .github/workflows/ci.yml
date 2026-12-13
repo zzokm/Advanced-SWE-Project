@@ -1,10 +1,16 @@
 name: CI Pipeline
 
 on:
+  # Feature-branch commits are checked through their PR event to avoid duplicate runs.
   push:
-    branches: [ "main", "feature/**" ]
+    branches: [ "main" ]
   pull_request:
     branches: [ "main", "feature/**" ]
+
+# Keep one active run per source branch; newer commits supersede stale runs.
+concurrency:
+  group: paylink-ci-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
