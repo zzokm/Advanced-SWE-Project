@@ -28,3 +28,5 @@ Thumbs.db
 
 # Local PR body drafts (do not commit)
 .github/drafts/
+__pycache__/
+*.py[cod]
