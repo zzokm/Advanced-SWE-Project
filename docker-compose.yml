@@ -44,12 +44,18 @@ services:
         condition: service_healthy
       electroco:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/paylink
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink
       ELECTROCO_BASE_URL: http://electroco:8080
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: paylink
+      SPRING_RABBITMQ_PASSWORD: paylink
     ports:
       - "8080:8080"
     healthcheck:
@@ -60,9 +66,32 @@ services:
       retries: 3
     networks:
       - paylink-net
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: paylink-rabbitmq
+    hostname: paylink-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: paylink
+      RABBITMQ_DEFAULT_PASS: paylink
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - paylink-rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    networks:
+      - paylink-net
 
 volumes:
   paylink-pgdata:
+    driver: local
+  paylink-rabbitmqdata:
     driver: local
 
 networks:
