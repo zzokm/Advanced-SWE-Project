@@ -142,7 +142,7 @@ The prompt log has 25 entries: 19 accepted, 6 fixed or rejected. Phase 2 example
 - Documentation and stub comments drifted after the fraud stub was replaced; corrected in the README and configuration comments.
 - Honest limitation: several entries were accepted on the first answer, so the report must not pretend the log is full of dramatic failures.
 
-Numbers for the report: 27 entries, 6 fixed/rejected, 99 tests, 3 ADRs, 4 migrations (V1, V101, V102, V103).
+Numbers for the report: 34 entries, 8 fixed/rejected, 138 tests, 5 ADRs, 5 migrations (V1, V101, V102, V103, V110).
 
 ## 11. Demo video outline (8 minutes)
 
