@@ -1,6 +1,6 @@
 # PayLink Phase 2 Work and Final Delivery Checklist
 
-**Status snapshot:** 2026-12-13 (Africa/Cairo). Repository checked at local `joy` == `origin/main` merge `ce993c1` (PR #14, #15, #18, #19 merged); 138 tests pass locally. No PR/CI re-check for the local bill-amount fix in this step.
+**Status snapshot:** 2026-12-13 (Africa/Cairo). Repository checked at `origin/main` merge `ce993c1` (PR #14, #15, #18, #19 merged). PR #21 is open from `joy` at code head `4d479cb`; CI run #49132044208 passed before this documentation-only follow-up, and 138 tests pass locally. This commit triggers CI for the documentation refresh; an independent teammate review and merge are still pending.
 
 ## Numbered task register
 

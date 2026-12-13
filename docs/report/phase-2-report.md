@@ -135,14 +135,14 @@ Not implemented in this branch. The intended change surface is `biller-integrati
 
 ## 10. AI use
 
-The prompt log has 25 entries: 19 accepted, 6 fixed or rejected. Phase 2 examples worth reporting:
+The prompt log has 35 entries: 27 accepted, 8 fixed or rejected. Phase 2 examples worth reporting:
 
 - The first payment persistence attempt could not restore later states; fixed with an explicit `Payment.rehydrate` factory instead of replaying the state machine.
 - Review of the merged wallet PR found two 500-level defects (duplicate-phone race, reused top-up reference); both became `409` responses with regression tests.
 - Documentation and stub comments drifted after the fraud stub was replaced; corrected in the README and configuration comments.
 - Honest limitation: several entries were accepted on the first answer, so the report must not pretend the log is full of dramatic failures.
 
-Numbers for the report: 34 entries, 8 fixed/rejected, 138 tests, 5 ADRs, 5 migrations (V1, V101, V102, V103, V110).
+Numbers for the report: 35 entries, 8 fixed/rejected, 138 tests, 5 ADRs, 5 migrations (V1, V101, V102, V103, V110).
 
 ## 11. Demo video outline (8 minutes)
 
