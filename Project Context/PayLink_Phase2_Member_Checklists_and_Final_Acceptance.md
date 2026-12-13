@@ -1,6 +1,6 @@
 # PayLink Phase 2 Work and Final Delivery Checklist
 
-**Status snapshot:** 2026-12-13 (Africa/Cairo). Repository checked at `origin/main` merge `ce993c1` (PR #14, #15, #18, #19 merged). PR #21 is open from `joy` at code head `4d479cb`; CI run #49132044208 passed before this documentation-only follow-up, and 138 tests pass locally. This commit triggers CI for the documentation refresh; an independent teammate review and merge are still pending.
+**Status snapshot:** 2026-12-13 (Africa/Cairo). Repository checked at `origin/main` merge `d6d00ba` (PR #21 merged). PR #16 is rebased on this main at `b59fecf`; CI runs #49149772729 and #49149768445 passed, but review is changes-requested and merge is pending. PR #22 is a draft stacked on #16 at `96df8a6`; CI is rerunning after a settlement-order fix (earlier head `fdcb4a8` CI runs #49151027269 and #49150983116 passed). PR #23 adds the payment/catalog bridge stacked on #22; its local changes are under validation and Java CI has not run yet. Python settlement tests pass (4/4); Maven cannot resolve the Testcontainers BOM locally because Java rejects the Maven Central certificate. See the task register for task-level evidence, dependencies, and owners.
 
 ## Numbered task register
 
