@@ -57,6 +57,14 @@ public class BillerAdminController {
         billers.disableBiller(billerId, adminId, reason);
     }
 
+    @PostMapping("/billers/{billerId}/enable")
+    public BillerAdminView enableBiller(
+            @PathVariable UUID billerId,
+            @RequestHeader("X-Admin-Id") String adminId,
+            @RequestHeader("X-Reason") String reason) {
+        return billers.enableBiller(billerId, adminId, reason);
+    }
+
     @PostMapping("/billers/{billerId}/services")
     @ResponseStatus(HttpStatus.CREATED)
     public ServiceAdminView createService(
@@ -83,5 +91,13 @@ public class BillerAdminController {
             @RequestHeader("X-Admin-Id") String adminId,
             @RequestHeader("X-Reason") String reason) {
         billers.disableService(serviceId, adminId, reason);
+    }
+
+    @PostMapping("/services/{serviceId}/enable")
+    public ServiceAdminView enableService(
+            @PathVariable UUID serviceId,
+            @RequestHeader("X-Admin-Id") String adminId,
+            @RequestHeader("X-Reason") String reason) {
+        return billers.enableService(serviceId, adminId, reason);
     }
 }
