@@ -12,6 +12,10 @@ spring:
         dialect: org.hibernate.dialect.H2Dialect
   flyway:
     enabled: false
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
 
 server:
   port: 0
@@ -26,3 +30,6 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    rabbit:
+      enabled: false
