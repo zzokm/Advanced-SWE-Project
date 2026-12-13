@@ -134,8 +134,9 @@ public class PaymentService {
         payment.transitionTo(PaymentStatus.SENT_TO_BILLER, "Submitted to biller");
         payments.save(payment);
 
+        // The biller is owed the bill amount only; the service fee is PayLink's income.
         BillerPaymentResult billerResult =
-                billerGateway.submitPayment(command.billerId(), payment.getReference(), total);
+                billerGateway.submitPayment(command.billerId(), payment.getReference(), billAmount);
         return applyBillerResult(payment.getId(), billerResult);
     }
 
@@ -229,7 +230,10 @@ public class PaymentService {
             return toResult(payment, "Retry not due yet");
         }
 
-        BillerPaymentResult result = billerGateway.submitPayment(payment.getBillerId(), payment.getReference(), payment.getTotalAmount());
+        // Retries must resend the same bill amount, never the total including the fee.
+        BillerPaymentResult result =
+                billerGateway.submitPayment(
+                        payment.getBillerId(), payment.getReference(), payment.getBillAmount());
         if (result.status() == BillerGatewayPort.BillerPaymentStatus.TIMEOUT) {
             scheduleNextRetry(payment);
             return toResult(payments.save(payment), "Still unknown after retry");

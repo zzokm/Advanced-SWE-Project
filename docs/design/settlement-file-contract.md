@@ -74,7 +74,7 @@ For each biller and day, rows are matched to PayLink payments by `payment_refere
 
 ## Dependencies and open points
 
-- **Bill amount sent to the biller.** The `amount` column is the bill amount without the fee. `PaymentService` currently passes the total (bill plus fee) to the biller in `initiate` and in the retry of `Unknown` payments. It must pass the bill amount before this contract holds end to end. Owner: Member B (Joy).
+- **Bill amount sent to the biller.** Resolved by Member B (Joy) on 2026-12-13: `PaymentService` now sends `billAmount` in `initiate` and `payment.getBillAmount()` when retrying an `Unknown` payment. The wallet hold, limits and fraud checks still use the total (bill plus fee), because the customer pays both. Regression tests `PaymentServiceTest.initiatePaymentConfirmed_holdsThenCharges` and `retryingAnUnknownPaymentSendsTheBillAmountNotTheTotalToTheBiller` assert the biller receives `350.00` while the customer is charged `352.50`. Member C keeps the biller mocks reading this `amount` column as the bill amount, never the total.
 - **Header-only file.** FR-26 criterion 6 says an empty file is rejected. A day with no payments would therefore be rejected. The team has not decided whether that case needs separate handling.
 - **Hard case #7 tests** use fixture CSV files and do not depend on the mocks. The mock endpoint is needed for the end-to-end Docker demo.
 - **Confirmation.** Member C to confirm the biller mocks can build to this contract.
