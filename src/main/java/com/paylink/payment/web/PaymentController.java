@@ -48,7 +48,8 @@ public class PaymentController {
                         request.serviceId(),
                         request.billAmount(),
                         idempotencyKey.trim(),
-                        request.agentId()));
+                        request.agentId(),
+                        request.customerInput()));
     }
 
     /**
@@ -62,7 +63,8 @@ public class PaymentController {
                         request.customerId(),
                         request.billerId(),
                         request.serviceId(),
-                        request.customerReference().trim()));
+                        request.customerReference() == null ? null : request.customerReference().trim(),
+                        request.customerInput()));
     }
 
     /** Returns the current state of one payment (used by support and by the retry worker). */

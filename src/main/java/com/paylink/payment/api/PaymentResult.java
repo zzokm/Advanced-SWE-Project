@@ -11,4 +11,6 @@ public record PaymentResult(
         BigDecimal billAmount,
         BigDecimal feeAmount,
         BigDecimal totalAmount,
-        String message) {}
+        String message,
+        String failureCode,
+        String failureReason) {}

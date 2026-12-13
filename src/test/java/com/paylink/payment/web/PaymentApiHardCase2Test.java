@@ -44,7 +44,7 @@ class PaymentApiHardCase2Test {
 
     @BeforeEach
     void billerDoesNotAnswer() {
-        when(billerGateway.submitPayment(any(), any(), any()))
+        when(billerGateway.submitPayment(any(), any(), any(), any(), any()))
                 .thenReturn(BillerPaymentResult.timeout("no answer within 10 seconds"));
     }
 

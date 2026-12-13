@@ -46,7 +46,7 @@ class BillInquiryApiTest {
     @Test
     void anInquiryShowsTheFeeAndTotalAndMovesNoMoney() throws Exception {
         RegisteredCustomer customer = registerCustomer();
-        when(billInquiry.inquire(any(), any(), any()))
+        when(billInquiry.inquire(any(), any(), any(), any()))
                 .thenReturn(BillInquiryPort.InquiryResult.success(new BigDecimal("350.00")));
         when(fees.calculateFee(any(), any(), any())).thenReturn(new BigDecimal("2.50"));
 
@@ -70,7 +70,7 @@ class BillInquiryApiTest {
     @Test
     void anInquiryOverTheSinglePaymentMaximumIsA422() throws Exception {
         RegisteredCustomer customer = registerCustomer();
-        when(billInquiry.inquire(any(), any(), any()))
+        when(billInquiry.inquire(any(), any(), any(), any()))
                 .thenReturn(BillInquiryPort.InquiryResult.success(new BigDecimal("20000.00")));
         when(fees.calculateFee(any(), any(), any())).thenReturn(new BigDecimal("0.00"));
 
@@ -86,7 +86,7 @@ class BillInquiryApiTest {
     @Test
     void aBillerThatCannotAnswerIsA502() throws Exception {
         RegisteredCustomer customer = registerCustomer();
-        when(billInquiry.inquire(any(), any(), any()))
+        when(billInquiry.inquire(any(), any(), any(), any()))
                 .thenReturn(BillInquiryPort.InquiryResult.failure("AquaCo returned error 42"));
 
         mvc.perform(
