@@ -1,6 +1,6 @@
 # Phase 2 Task Register and Dependency Map
 
-Status snapshot: **2026-12-13 (Africa/Cairo)**, checked against `origin/main` merge `d6d00ba` (PR #21 merged). PR #16 is rebased on that main at `b59fecf`; CI runs #49149772729 and #49149768445 passed, with a changes-requested review still open. PR #22 is a draft stacked on PR #16 at `96df8a6`; CI run #49154584997 passed after the settlement-order fix (earlier runs #49151027269 and #49150983116 passed on `fdcb4a8`). PR #23 is a draft stacked on #22 at `e019575`; initial CI #49155094188 found an outdated test constructor; the compatibility overload fixed it, and runs #49155406377, #49155600038 and #49156260568 passed all stages, including Docker Compose health. Local Maven verification remains blocked by Java TLS trust failure while resolving Maven Central. IDs are stable task references: R Roaa, J Joy, Y Yehia, A Andrew, U previously unassigned. Tasks formerly unassigned retain their U-ID when taken up; current owner is recorded separately.
+Status snapshot: **2026-12-13 (Africa/Cairo)**, checked against `origin/main` merge `d6d00ba` (PR #21 merged). PR #16 is rebased on that main at `b59fecf`; CI runs #49149772729 and #49149768445 passed, but its changes-requested review remains open. PR #22 is open and stacked on PR #16 at `96df8a6`; CI run #49154584997 passed. PR #23 is open and stacked on #22 at `333fc71`; its earlier constructor compile issue was fixed, and CI #49156869178 passed all stages, including Docker Compose health. Local Maven verification remains blocked by Java TLS trust failure while resolving Maven Central. IDs are stable task references: R Roaa, J Joy, Y Yehia, A Andrew, U previously unassigned. Tasks formerly unassigned retain their U-ID; current owner is recorded separately.
 
 Every task states its direct prerequisites and the tasks it enables. “None identified” means no explicit dependency is recorded, not that the item is optional. [x] means evidenced in the checked repo; [~] means partial/open-PR/awaiting review; [ ] means outstanding.
 
@@ -8,11 +8,12 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 
 | ID | Deliverable | State / current owner | Blocked by | Blocks |
 |---|---|---|---|---|
-| U-DEC-01 | Approve ElectroCo v2 wire field names, signature/canonicalization/key rules and rounding | [ ] Team/instructor; proposal in `docs/biller-contract-proposals.md` | Brief omits details | U-ELE-01 |
-| U-DEC-02 | Approve TopUpNet callback schema, authentication and duplicate event identifier | [ ] Team, Joy, Andrew; proposal in `docs/biller-contract-proposals.md` | Brief omits wire/security details | Y-CB-01, J-CB-01, A-EVT-01 |
-| U-DEC-03 | Decide FR-27 refund semantics, full/partial scope and cross-module owner | [ ] Team/instructor; proposal in `docs/biller-contract-proposals.md` | Completed is final in §2.5; FR-27 is Could | R-REF-01, J-REF-01 |
-| U-DEC-04 | Agree admin authentication identity and audit correlation convention | [ ] Andrew + Yehia | Existing `X-Admin-Id` is only caller-supplied identity, not authentication | Y-ADM-01; Andrew admin actions/audit |
+| U-DEC-01 | Approve ElectroCo v2 wire field names, signature/canonicalization/key rules and rounding | [ ] Team/instructor; proposal in `../docs/biller-contract-proposals.md` | Brief omits details | Y-ELE-02 |
+| U-DEC-02 | Approve TopUpNet callback schema, authentication and duplicate event identifier | [ ] Team, Joy, Andrew; proposal in `../docs/biller-contract-proposals.md` | Brief omits wire/security details | Y-CB-01, J-CB-01, A-EVT-01 |
+| U-DEC-03 | Decide FR-27 refund semantics, full/partial scope and cross-module owner | [ ] Team/instructor; proposal in `../docs/biller-contract-proposals.md` | Completed is final in §2.5; FR-27 is Could | R-REF-01, J-REF-01 |
+| U-DEC-04 | Agree admin authorization identity and audit correlation convention | [~] Andrew's ADR-005 proposes trusted `X-Actor-Id`/`X-Actor-Role` headers; pending team review. They enforce roles but do not authenticate callers | Team review of ADR-005; catalog currently uses caller-supplied `X-Admin-Id` attribution | Y-ADM-01 role enforcement; A-SUP-01, A-AUD-01 |
 | U-TEST-01 | Assign end-to-end API/database test ownership and test environment | [~] Yehia's catalog Testcontainers test is in PR #16; team still must confirm cross-module owner/environment | Cross-module behavior and final test ownership | R-INT-01, J-INT-01, Y-INT-01, A-INT-01; final acceptance |
+| U-INT-01 | Run the complete in-container API/database acceptance journey | [ ] Owner unassigned | Complete registration/top-up/inquiry/pay path and Compose setup | Y-JOURNEY-01, U-CLEAN-01 |
 | U-CI-01 | Add measured >70% domain coverage gate and publish report | [ ] CI owner unassigned | Need merged domain implementation/tests | All coverage contributions; final CI acceptance |
 | U-FE-01 | Implement web frontend for demonstration | [ ] Unassigned | API contracts/working backend flows | Final demo/acceptance |
 | U-PERF-01 | Measure 100 payments/sec for one minute | [ ] Unassigned | Running complete stack and mock billers | Availability/performance acceptance |
@@ -33,13 +34,14 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 | R-REF-01 | Wallet side of approved completed-payment refund (FR-27) | [ ] U-DEC-03 dependency; owner to confirm | U-DEC-03; R-WAL-02 | J-REF-01, final refund journey |
 | R-TDD-01 | TDD evidence for ledger balance feature | [ ] Need red/green/cleanup evidence in history | R-WAL-01, R-WAL-02 | TDD delivery gate |
 | R-STR-01 | Strategy pattern note for fee calculation | [ ] Not evidenced by merged branch | R-FEE-01 | Pattern documentation gate |
+| R-INT-01 | Wallet API/database integration evidence | [ ] Owner/evidence to confirm under U-TEST-01 | R-WAL-01, R-WAL-02; U-TEST-01 | J-INT-01, Y-JOURNEY-01, final acceptance |
 
 ## Joy — Payment and Fraud
 
 | ID | Deliverable | State / owner | Blocked by | Blocks |
 |---|---|---|---|---|
 | J-PAY-01 | Inquiry, payment persistence/idempotency, state machine, hold/charge/release, limits and fraud (FR-8–13, 18–19) | [x] Baseline merged in PR #13; bill-amount fix merged in PR #21 (`d6d00ba`) | R-WAL-02, R-FEE-01, catalog ids | Y-BRIDGE-01, Y-JOURNEY-01 |
-| J-PAY-02 | Unknown retry/query-status at 1/5/15 minutes; no re-submit of ambiguous payment | [~] Retry scheduler is merged; it still calls `submitPayment`. PR #23 exposes timed `queryStatus` on the payment port; Joy's retry worker must switch to it | Y-BRIDGE-01 (PR #23 pending CI/review) | Hard case #2; Y-JOURNEY-01 |
+| J-PAY-02 | Unknown retry/query-status at 1/5/15 minutes; no re-submit of ambiguous payment | [~] Retry scheduler is merged; it still calls `submitPayment`. PR #23 exposes timed `queryStatus` on the payment port; Joy's retry worker must switch to it | Y-BRIDGE-01 (PR #23 CI passed; merge remains pending) | Hard case #2; Y-JOURNEY-01 |
 | J-CB-01 | Idempotent API for applying verified TopUpNet callback to payment state | [ ] U-DEC-02 then Joy implementation | U-DEC-02; Y-CB-01 | Hard case #6; A-EVT-01 |
 | J-REF-01 | Payment-side approved completed-payment refund workflow, keeping Completed final | [ ] U-DEC-03 and owner agreement | U-DEC-03; R-REF-01 | Final refund journey |
 | J-INT-01 | Payment API/database integration journey/tests | [ ] U-TEST-01; owner TBD | R-WAL-01/02, Y-BRIDGE-01, adapters | Final acceptance |
@@ -52,14 +54,14 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 | ID | Deliverable | State / owner | Blocked by | Blocks |
 |---|---|---|---|---|
 | Y-CAT-01 | Active biller list with UUIDs, services and required fields (FR-7) | [~] Existing active list/services are merged; PR #23 adds biller/service UUIDs and exercises them in tests | R-WAL-01 migration/catalog tables | J-PAY-01, Y-BRIDGE-01, frontend |
-| Y-PAT-01 | Adapter and Factory note with critique, code map and limitations | [x] Merged in PR #15 (`docs/design/patterns/adapter-factory-pattern.md`); PR #23 updates status/limitations | Current ElectroCo v1 files | Documentation gate |
+| Y-PAT-01 | Adapter and Factory note with critique, code map and limitations | [x] Merged in PR #15 (`../docs/design/patterns/adapter-factory-pattern.md`); PR #23 updates status/limitations | Current ElectroCo v1 files | Documentation gate |
 | Y-ADM-01 | Admin add/edit/disable billers/services/input fields with reason audit (FR-6) | [~] PR #16 adds CRUD and API tests; CI passed, but review is changes-requested and merge is pending; placeholder `X-Admin-Id` needs Andrew's decision | U-DEC-04 for production auth; catalog schema exists | Hard case #8; OpenAPI inventory; frontend admin |
 | Y-INT-01 | API/database test setup and catalog admin DB integration evidence | [~] PostgreSQL Testcontainers test is in PR #16; its CI passed. Cross-module ownership/evidence remains under U-TEST-01 | Docker-capable runner; U-TEST-01 review | R-INT-01, J-INT-01, final acceptance |
-| Y-BRIDGE-01 | Bridge catalog UUID and current payment ports to `BillerGatewayFactory`, inquiry/pay/status; persist customer input and safe validation | [~] Implemented in draft PR #23 at `e019575`; initial CI #49155094188 found an outdated test constructor, fixed by a backward-compatible overload; runs #49155406377, #49155600038 and #49156260568 passed all stages. Joy's retry worker still must call query status | J-PAY-01, Y-CAT-01, R-WAL-02 | AquaCo/TopUpNet routing, ElectroCo live journey, hard cases #2/#3/#8 |
+| Y-BRIDGE-01 | Bridge catalog UUID and current payment ports to `BillerGatewayFactory`, inquiry/pay/status; persist customer input and safe validation | [~] Implemented in PR #23 at `333fc71`; CI #49156869178 passed all stages; merge remains pending. Joy's retry worker still must call query status | J-PAY-01, Y-CAT-01, R-WAL-02 | AquaCo/TopUpNet routing, ElectroCo live journey, hard cases #2/#3/#8 |
 | Y-ELE-01 | ElectroCo v1 adapter/timeout/mock and settlement CSV endpoint | [~] Adapter/timeout/mock merged in PR #12; settlement endpoint is in PR #22, CI passed and awaiting review/merge | Y-BRIDGE-01 for actual payment use; Andrew's settlement contract (merged PR #18) | Y-JOURNEY-01, hard case #2, A-REC-01 demo |
-| Y-SETTLE-01 | Add the agreed daily settlement CSV endpoint and configurable discrepancy rows to available biller mocks (FR-26 demo) | [~] ElectroCo endpoint and 4 Python tests in PR #22 at `96df8a6`; CI rerun pending. AquaCo/TopUpNet endpoint conformance remains pending their mocks | Andrew's merged settlement contract; Y-AQUA-01 and Y-TOP-01 for those mocks | A-REC-01 end-to-end demo; reconciliation mock coverage |
+| Y-SETTLE-01 | Add the agreed daily settlement CSV endpoint and configurable discrepancy rows to available biller mocks (FR-26 demo) | [~] ElectroCo endpoint and 4 Python tests in PR #22 at `96df8a6`; CI #49154584997 passed. PR #22 remains open; AquaCo/TopUpNet conformance awaits their mocks | Andrew's merged settlement contract; Y-AQUA-01 and Y-TOP-01 for those mocks | A-REC-01 end-to-end demo; reconciliation mock coverage |
 | Y-FAIL-01 | Resolve biller display names by UUID and map provider errors to stable, customer-safe codes (FR-22) | [~] Name lookup and initial ElectroCo taxonomy/mapping in PR #22; Andrew review and AquaCo/TopUpNet mappings remain | Catalog UUID; provider error contracts; Andrew review of the code set | A-NOT-01 clear SMS names/reasons; Y-AQUA-01, Y-TOP-01 |
-| Y-AQUA-01 | AquaCo XML adapter/mock, explicit errors/refusal above bill and 2–4s response (hard case #3) | [ ] Next adapter PR | Agree proposal `docs/biller-contract-proposals.md`; Y-BRIDGE-01 | J-PAY-01 failure release, A-NOT-01 SMS behavior, three-biller acceptance |
+| Y-AQUA-01 | AquaCo XML adapter/mock, explicit errors/refusal above bill and 2–4s response (hard case #3) | [ ] Next adapter PR | Agree proposal `../docs/biller-contract-proposals.md`; Y-BRIDGE-01 | J-PAY-01 failure release, A-NOT-01 SMS behavior, three-biller acceptance |
 | Y-CB-01 | TopUpNet async adapter/mock and callback endpoint with authentication, duplicate detection (FR-14, hard case #6) | [ ] Contract proposal in PR1; implementation waits on U-DEC-02 and Joy op | U-DEC-02, J-CB-01, Andrew audit/event contract | Hard case #6, FR-15 |
 | Y-TOP-01 | TopUpNet initial payment request/accepted response adapter | [ ] Adapter PR | Y-BRIDGE-01; TopUpNet protocol proposal | Y-CB-01, FR-15 |
 | Y-ELE-02 | ElectroCo v2 changed fields, piaster conversion, signatures; exact changed file report | [ ] Retains unassigned origin ID U-DEC-01; current owner Yehia per user | U-DEC-01 | Change-request acceptance |
@@ -71,13 +73,13 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 
 | ID | Deliverable | State / owner | Blocked by | Blocks |
 |---|---|---|---|---|
-| A-EVT-01 | Event names/payloads and payment lifecycle event publication | [ ] No merged evidence checked in this snapshot | J-PAY-01; callback event decision U-DEC-02 | A-NOT-01, R-FEE-02, reconciliation |
+| A-EVT-01 | Event names/payloads and payment lifecycle event publication | [~] Event contract and ADR-004 merged in PR #19; payment publisher and consumers are not implemented | J-PAY-01; callback event decision U-DEC-02 | A-NOT-01, R-FEE-02, reconciliation |
 | A-NOT-01 | SMS/email/push stubs, retry and undelivered status (FR-22/23, hard case #5) | [ ] | A-EVT-01; AquaCo reason mapping Y-AQUA-01 | Hard case #5, demo |
-| A-BROKER-01 | Broker in Compose and Notification/Reconciliation consumption | [ ] | A-EVT-01; container setup | A-NOT-01, A-REC-01 |
-| A-AUD-01 | Audit every money movement and admin action with actor/time/reason (FR-25) | [ ] Wallet ledger and current catalog draft are separate evidence; central completeness pending | Team audit event/schema conventions; Y-ADM-01 | Y-CB-01, support evidence, final audit acceptance |
+| A-BROKER-01 | Broker in Compose and Notification/Reconciliation consumption | [~] RabbitMQ container and health check merged in PR #20; event publishers/consumers, retries and dead-letter handling remain | A-EVT-01; consumer implementation | A-NOT-01, A-REC-01 |
+| A-AUD-01 | Audit every money movement and admin action with actor/time/reason (FR-25) | [~] Ledger entries and catalog admin audit exist in separate modules/PRs; end-to-end completeness and role enforcement remain | U-DEC-04 team review; Y-ADM-01; module audit conventions | Y-CB-01, support evidence, final audit acceptance |
 | A-CB-01 | Confirm callback duplicate audit/event convention | [ ] | U-DEC-02; A-EVT-01/A-AUD-01 | Y-CB-01, hard case #6 |
 | A-SUP-01 | Support payment search/history, block/unblock, runtime fee/limit config, daily totals (FR-20/21/24/28) | [ ] | J-PAY-01; authorization U-DEC-04 | OpenAPI and admin acceptance |
-| A-REC-01 | Night settlement reconciliation and discrepancy report (FR-26, hard case #7) | [ ] | A-EVT-01 or agreed source of payment events; settlement format | Hard case #7 |
+| A-REC-01 | Night settlement reconciliation and discrepancy report (FR-26, hard case #7) | [~] Settlement CSV contract merged in PR #18; ElectroCo mock endpoint is in PR #22; reconciliation worker/report not evidenced | Settlement contract (PR #18); A-EVT-01 or agreed database source; PR #22 | Hard case #7 |
 | A-INT-01 | API/database integration evidence for audit, events and reconciliation | [ ] | A-EVT-01, A-AUD-01, A-REC-01; U-TEST-01 | Final acceptance |
 | A-TDD-01 | TDD evidence for notification retry; Observer note and pattern map | [ ] | A-NOT-01, A-EVT-01 | TDD/pattern delivery gates |
 
@@ -97,12 +99,12 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 | U-DEP-01 | Deployment/health/rollback rehearsal | [ ] Roaa per team schedule | Final image/services and environment | Delivery gate |
 | U-REPORT-01 | Final report, demo, tag and upload coordination | [ ] Joy assigned PDF assembly; demo/tag/upload ownership partly unassigned | Evidence from all owners and green main | Submission readiness |
 
-## Proposed PR sequence (stacked drafts)
+## Proposed PR sequence (stacked open PRs)
 
-1. **Catalog admin and integration foundation**: PR #16 contains Y-ADM-01/Y-INT-01 and is rebased on main; CI passed, review changes remain. PR #22 adds the validated Andrew-requested settlement/failure-code work on top. Both await review/merge.
-2. **Payment/catalog bridge**: PR #23 adds Y-BRIDGE-01 on top of PR #22. Its CI and review are pending. Joy still owns the J-PAY-02 retry change to query status instead of resubmitting.
+1. **Catalog admin and integration foundation**: PR #16 contains Y-ADM-01/Y-INT-01 and is rebased on main; CI passed, review changes remain. PR #22 adds the validated Andrew-requested settlement/failure-code work on top and its CI passed. Both await review/merge.
+2. **Payment/catalog bridge**: PR #23 adds Y-BRIDGE-01 on top of PR #22; CI passed on the latest head. Joy still owns the J-PAY-02 retry change to query status instead of resubmitting. PR #23 is pending review/merge.
 3. **AquaCo and TopUpNet adapters**: proceed after the respective XML/callback contracts are approved; TopUpNet callback also requires Joy's state-update operation and Andrew's audit/event convention. The proposals remain unapproved; hard cases #3/#6/#8 remain open.
 4. **ElectroCo v2**: Y-ELE-02 only after U-DEC-01 is team-approved and recorded; add isolation test and changed-file report.
 5. **FR-27 refund**: R-REF-01/J-REF-01 only after U-DEC-03 and cross-owner agreement. This does not block catalog or adapter work.
 
-An item listed in a draft PR remains pending review/merge. Refresh dependencies after each draft opens and after CI/review checks.
+An item listed in an open PR remains pending review/merge. Refresh dependencies after each PR update and after CI/review checks.
