@@ -1,6 +1,6 @@
 # Phase 2 Task Register and Dependency Map
 
-Status snapshot: **2026-12-12 (Africa/Cairo)**, checked against local branch `feature/biller-contracts-catalog` at `origin/main` merge `7511d13`; PR/CI checks are still pending for this branch. IDs are stable task references: R Roaa, J Joy, Y Yehia, A Andrew, U previously unassigned. Tasks formerly unassigned retain their U-ID when taken up; current owner is recorded separately.
+Status snapshot: **2026-12-13 (Africa/Cairo)**, checked against local branch `joy` at `origin/main` merge `ce993c1` (PR #14, #15, #18, #19 merged); no PR/CI re-check was performed for the local bill-amount fix. IDs are stable task references: R Roaa, J Joy, Y Yehia, A Andrew, U previously unassigned. Tasks formerly unassigned retain their U-ID when taken up; current owner is recorded separately.
 
 Every task states its direct prerequisites and the tasks it enables. “None identified” means no explicit dependency is recorded, not that the item is optional. [x] means evidenced in the checked repo; [~] means partial/open-PR/awaiting review; [ ] means outstanding.
 
@@ -38,7 +38,7 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 
 | ID | Deliverable | State / owner | Blocked by | Blocks |
 |---|---|---|---|---|
-| J-PAY-01 | Inquiry, payment persistence/idempotency, state machine, hold/charge/release, limits and fraud (FR-8–13, 18–19) | [x] Merged in PR #13; verify main test evidence | R-WAL-02, R-FEE-01, catalog ids | Y-BRIDGE-01, Y-JOURNEY-01 |
+| J-PAY-01 | Inquiry, payment persistence/idempotency, state machine, hold/charge/release, limits and fraud (FR-8–13, 18–19) | [x] Merged in PR #13. Local `joy` fix on 2026-12-13 sends the bill amount (not the total) to the biller in `initiate` and retries, matching `docs/design/settlement-file-contract.md`; 138 tests pass locally; fix pending PR | R-WAL-02, R-FEE-01, catalog ids | Y-BRIDGE-01, Y-JOURNEY-01 |
 | J-PAY-02 | Unknown retry/query-status at 1/5/15 minutes; no re-submit of ambiguous payment | [~] retry scheduler merged; code currently calls `submitPayment` again; needs status query | Y-BRIDGE-01 (gateway status mapping) | Hard case #2; Y-JOURNEY-01 |
 | J-CB-01 | Idempotent API for applying verified TopUpNet callback to payment state | [ ] U-DEC-02 then Joy implementation | U-DEC-02; Y-CB-01 | Hard case #6; A-EVT-01 |
 | J-REF-01 | Payment-side approved completed-payment refund workflow, keeping Completed final | [ ] U-DEC-03 and owner agreement | U-DEC-03; R-REF-01 | Final refund journey |

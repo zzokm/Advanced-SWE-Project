@@ -82,6 +82,7 @@ class PaymentServiceTest {
         assertThat(wallet.holdCalls.get()).isEqualTo(1);
         assertThat(wallet.chargeCalls.get()).isEqualTo(1);
         assertThat(wallet.releaseCalls.get()).isZero();
+        assertThat(biller.lastAmount).isEqualByComparingTo("350.00");
     }
 
     @Test
@@ -175,6 +176,36 @@ class PaymentServiceTest {
                 .isEqualTo(PaymentStatus.COMPLETED);
         assertThat(wallet.chargeCalls.get()).isEqualTo(1);
         assertThat(biller.submitCalls.get()).isEqualTo(1);
+    }
+
+    @Test
+    void retryingAnUnknownPaymentSendsTheBillAmountNotTheTotalToTheBiller() {
+        Payment unknown =
+                Payment.rehydrate(
+                        UUID.randomUUID(),
+                        "PAY-RETRY-AMOUNT",
+                        "idem-retry-amount",
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        null,
+                        new BigDecimal("350.00"),
+                        new BigDecimal("2.50"),
+                        new BigDecimal("352.50"),
+                        PaymentStatus.UNKNOWN,
+                        null,
+                        null,
+                        1,
+                        OffsetDateTime.now(clock).minusMinutes(1),
+                        OffsetDateTime.now(clock).minusMinutes(5),
+                        OffsetDateTime.now(clock).minusMinutes(5));
+        repo.save(unknown);
+        biller.next = BillerPaymentResult.confirmed("EXT-RETRY");
+
+        service.retryUnknown(unknown.getId());
+
+        assertThat(biller.lastAmount).isEqualByComparingTo("350.00");
     }
 
     @Test
@@ -477,10 +508,12 @@ class PaymentServiceTest {
     private static final class FakeBillerGateway implements BillerGatewayPort {
         BillerPaymentResult next = BillerPaymentResult.confirmed("EXT");
         AtomicInteger submitCalls = new AtomicInteger();
+        BigDecimal lastAmount;
 
         @Override
         public BillerPaymentResult submitPayment(UUID billerId, String reference, BigDecimal amount) {
             submitCalls.incrementAndGet();
+            lastAmount = amount;
             return next;
         }
     }

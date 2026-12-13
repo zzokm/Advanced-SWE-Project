@@ -10,7 +10,7 @@
 
 PayLink is a bill-payment and wallet backend built as a hexagonal modular monolith in Java 21 / Spring Boot 3.3, with PostgreSQL, Flyway and Docker Compose. The customer, wallet, ledger, top-up and payment slices run end to end against PostgreSQL. Payments implement the section 2.5 state machine, idempotency, hold-before-biller, timeout to `UNKNOWN`, refund after `FAILED`, the FR-19 velocity rule and the 1/5/15-minute retry schedule.
 
-At the time of this draft the repository has 99 automated tests, a green Spotless check, a working OpenAPI document and a Docker image that starts with its database. Catalog, fees, real biller adapters, notifications, reconciliation and the ElectroCo v2 change are still with their owners; the report marks them as gaps rather than claiming them.
+At the time of this draft the repository has 138 automated tests, a green Spotless check, a working OpenAPI document and a Docker image that starts with its database. Catalog, fees, real biller adapters, notifications, reconciliation and the ElectroCo v2 change are still with their owners; the report marks them as gaps rather than claiming them.
 
 ## 2. Architecture overview
 
@@ -47,11 +47,11 @@ Boundaries follow ADR-001 and ADR-003: the payment core imports ports, IDs and i
 
 1. `POST /api/v1/payments/inquiry` asks the biller for the bill and returns the fee (from `FeeCalculationPort`), the total and the remaining daily limit. It creates no payment, hold or ledger entry; a bill outside 5.00-10,000.00 EGP or a total over the daily limit answers `422`, and a biller failure answers `502`.
 2. `POST /api/v1/payments` requires `Idempotency-Key`. A repeat with the same payload returns the stored result; the same key with a different payload returns `409`.
-2. The payment is stored as `INITIATED` with an exact `BigDecimal` bill, fee and total.
-3. The fraud chain runs the limit rule (5.00-10,000.00 EGP per payment, 5,000.00/30,000.00 EGP per day) and then the velocity rule; a blocked account becomes `REJECTED`.
-4. The wallet hold locks the wallet row, checks ledger-derived available balance, and records `HOLD_CREATED` in `HELD`. Insufficient funds becomes `REJECTED`.
-5. The state moves to `FUNDS_HELD`, then `SENT_TO_BILLER`, before the biller call.
-6. A biller confirmation captures the hold and moves to `COMPLETED`; a refusal moves to `FAILED` and releases the hold, then `REFUNDED`; no answer within the configured 10 seconds moves to `UNKNOWN` with the money still held. The timeout is enforced by `TimedBillerGateway`, which wraps every biller adapter, so no adapter can forget it.
+3. The payment is stored as `INITIATED` with an exact `BigDecimal` bill, fee and total.
+4. The fraud chain runs the limit rule (5.00-10,000.00 EGP per payment, 5,000.00/30,000.00 EGP per day) and then the velocity rule; a blocked account becomes `REJECTED`.
+5. The wallet hold locks the wallet row, checks ledger-derived available balance, and records `HOLD_CREATED` in `HELD`. Insufficient funds becomes `REJECTED`.
+6. The state moves to `FUNDS_HELD`, then `SENT_TO_BILLER`, before the biller call. The biller receives only the bill amount; the service fee is PayLink's income.
+7. A biller confirmation captures the hold and moves to `COMPLETED`; a refusal moves to `FAILED` and releases the hold, then `REFUNDED`; no answer within the configured 10 seconds moves to `UNKNOWN` with the money still held. The timeout is enforced by `TimedBillerGateway`, which wraps every biller adapter, so no adapter can forget it.
 
 ### UNKNOWN handling
 
@@ -106,7 +106,7 @@ The brief asks for at least 20 documented endpoints. Catalog, fees, biller callb
 
 ## 7. Tests and hard cases
 
-99 tests pass locally on Java 21 (`mvnw clean test`). Suites cover ledger arithmetic, wallet holds/capture/release, concurrent duplicate registration, top-up conflicts, payment state transitions, idempotent initiation, write-conflict replay, timeout, retry due/not-due, refund, limits, velocity, biller-timeout wrapping, inquiry API, controller validation and hard cases #1/#2 at the API level.
+138 tests pass locally on Java 21 (`mvnw clean test`). Suites cover ledger arithmetic, wallet holds/capture/release, concurrent duplicate registration, top-up conflicts, payment state transitions, idempotent initiation, write-conflict replay, timeout, retry due/not-due, refund, limits, velocity, biller-timeout wrapping, inquiry API, controller validation, the biller receiving the bill amount rather than the total, and hard cases #1/#2 at the API level.
 
 | # | Hard case | Evidence | Status |
 |---|---|---|---|
