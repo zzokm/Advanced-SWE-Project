@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paylink.biller.catalog.BillerCatalogService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,7 @@ class BillerAdministrationServiceIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private BillerCatalogService catalog;
 
     @Test
     void createsUpdatesDisablesAndAuditsBillerServicesAndInputFields() throws Exception {
@@ -80,6 +82,7 @@ class BillerAdministrationServiceIntegrationTest {
                                                         "AquaCo Consumer", "SOAP_XML"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("AquaCo Consumer"));
+        assertThat(catalog.findNameById(biller.id())).contains("AquaCo Consumer");
 
         ServiceAdminRequest serviceRequest =
                 new ServiceAdminRequest(

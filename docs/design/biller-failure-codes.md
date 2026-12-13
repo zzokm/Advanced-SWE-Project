@@ -1,0 +1,19 @@
+# Biller Failure Codes
+
+| Field | Value |
+|---|---|
+| Status | Implemented in the ElectroCo adapter; shared port propagation is follow-up work |
+| Related | FR-22, FR-26, hard cases #2, #3, `docs/design/event-contract.md` |
+
+Adapters must translate provider-specific failure values into this stable, provider-neutral set. Customer-facing messages use the text below and must never expose a biller's raw code or response body.
+
+| Code | Meaning | Customer-safe message |
+|---|---|---|
+| `BILLER_REFUSED` | The biller explicitly refused or rejected the payment. | The biller declined this payment. |
+| `BILLER_ERROR` | The biller returned an error or could not be reached, without definitive evidence of refusal. | The biller returned an error; your payment is being checked. |
+| `BILLER_TIMEOUT` | The biller did not respond within the configured timeout. | The biller did not respond; your payment is being checked. |
+| `INVALID_BILLER_RESPONSE` | The response was malformed or did not contain a recognized outcome. | The biller response could not be confirmed; your payment is being checked. |
+
+`BILLER_TIMEOUT` and `INVALID_BILLER_RESPONSE` are indeterminate outcomes: keep funds held and do not send a failure/refund notification until the payment is resolved. `BILLER_REFUSED` is a definite failure and can be passed to the payment module for failure handling. `BILLER_ERROR` must be treated as indeterminate unless the adapter has definitive evidence that the biller did not accept the payment.
+
+The ElectroCo adapter exposes `BillerFailureCode` with these values and maps a provider refusal to `BILLER_REFUSED`. Its integration API errors use `code` and `reason` fields. The future payment-to-biller bridge must carry `failureCode` in the payment failure event and preserve the safe reason for internal support use; notification text is selected from this table.

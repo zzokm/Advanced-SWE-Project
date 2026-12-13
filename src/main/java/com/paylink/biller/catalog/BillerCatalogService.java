@@ -1,6 +1,8 @@
 package com.paylink.biller.catalog;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -10,6 +12,12 @@ public class BillerCatalogService {
 
     public BillerCatalogService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** Returns a biller's display name by its catalog UUID, including inactive billers. */
+    public Optional<String> findNameById(UUID billerId) {
+        return jdbc.query("select name from billers where id = ?", rs ->
+                rs.next() ? Optional.of(rs.getString("name")) : Optional.empty(), billerId);
     }
 
     public List<BillerSummary> listActive() {
