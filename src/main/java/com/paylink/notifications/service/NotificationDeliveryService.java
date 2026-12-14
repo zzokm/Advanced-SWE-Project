@@ -44,33 +44,44 @@ public class NotificationDeliveryService {
 
     public NotificationStatus deliver(NotificationMessageEntity message) {
         int maxAttempts = 1 + Math.max(0, properties.maxRetries());
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+        for (int attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
             String error = trySend(message);
-            attempts.save(
-                    new NotificationAttemptEntity(
-                            message.getId(),
-                            attempt,
-                            error == null ? AttemptResult.SUCCESS : AttemptResult.FAILED,
-                            error));
+            recordAttempt(message, attemptNumber, error);
             if (error == null) {
-                message.markDelivered();
-                messages.save(message);
-                return NotificationStatus.DELIVERED;
+                return finish(message, NotificationStatus.DELIVERED);
             }
-            if (attempt < maxAttempts) {
-                Duration delay = properties.retryDelay();
-                if (!delay.isZero()) {
-                    try {
-                        Thread.sleep(delay.toMillis());
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
+            if (attemptNumber < maxAttempts) {
+                pauseBeforeRetry();
             }
         }
-        message.markUndelivered();
+        return finish(message, NotificationStatus.UNDELIVERED);
+    }
+
+    private void recordAttempt(NotificationMessageEntity message, int attemptNumber, String error) {
+        AttemptResult result = error == null ? AttemptResult.SUCCESS : AttemptResult.FAILED;
+        attempts.save(new NotificationAttemptEntity(message.getId(), attemptNumber, result, error));
+    }
+
+    private NotificationStatus finish(NotificationMessageEntity message, NotificationStatus status) {
+        if (status == NotificationStatus.DELIVERED) {
+            message.markDelivered();
+        } else {
+            message.markUndelivered();
+        }
         messages.save(message);
-        return NotificationStatus.UNDELIVERED;
+        return status;
+    }
+
+    private void pauseBeforeRetry() {
+        Duration delay = properties.retryDelay();
+        if (delay.isZero()) {
+            return;
+        }
+        try {
+            Thread.sleep(delay.toMillis());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Returns null when the message was sent, otherwise the reason it was not. Never throws. */
@@ -83,11 +94,12 @@ public class NotificationDeliveryService {
             provider.send(message.getRecipient(), message.getBody());
             return null;
         } catch (Exception ex) {
-            String detail =
-                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-            return detail.length() <= ERROR_MAX_LENGTH
-                    ? detail
-                    : detail.substring(0, ERROR_MAX_LENGTH);
+            return abbreviate(
+                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
         }
+    }
+
+    private static String abbreviate(String text) {
+        return text.length() <= ERROR_MAX_LENGTH ? text : text.substring(0, ERROR_MAX_LENGTH);
     }
 }
