@@ -15,6 +15,45 @@ services:
     networks:
       - paylink-net
 
+  aquaco:
+    build:
+      context: ./mocks/aquaco
+    container_name: paylink-aquaco-mock
+    environment:
+      AQUACO_DELAY_SECONDS: ${AQUACO_DELAY_SECONDS:-3}
+      AQUACO_BILL_AMOUNT: ${AQUACO_BILL_AMOUNT:-250.00}
+      BILLER_SETTLEMENT_DISCREPANCY: ${BILLER_SETTLEMENT_DISCREPANCY:-none}
+    ports:
+      - "8092:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/actuator/health')"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    networks:
+      - paylink-net
+
+  topupnet:
+    build:
+      context: ./mocks/topupnet
+    container_name: paylink-topupnet-mock
+    environment:
+      TOPUPNET_CALLBACK_DELAY_SECONDS: ${TOPUPNET_CALLBACK_DELAY_SECONDS:-60}
+      TOPUPNET_FINAL_STATUS: ${TOPUPNET_FINAL_STATUS:-SUCCESS}
+      TOPUPNET_CALLBACK_URL: ${TOPUPNET_CALLBACK_URL:-}
+      TOPUPNET_CALLBACK_SECRET: ${TOPUPNET_CALLBACK_SECRET:-}
+      TOPUPNET_DUPLICATE_CALLBACK: ${TOPUPNET_DUPLICATE_CALLBACK:-false}
+      BILLER_SETTLEMENT_DISCREPANCY: ${BILLER_SETTLEMENT_DISCREPANCY:-none}
+    ports:
+      - "8093:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/actuator/health')"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    networks:
+      - paylink-net
+
   postgres:
     image: postgres:16-alpine
     container_name: paylink-postgres
@@ -46,6 +85,10 @@ services:
         condition: service_healthy
       electroco:
         condition: service_healthy
+      aquaco:
+        condition: service_healthy
+      topupnet:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
     environment:
@@ -54,6 +97,8 @@ services:
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink
       ELECTROCO_BASE_URL: http://electroco:8080
+      AQUACO_BASE_URL: http://aquaco:8080
+      TOPUPNET_BASE_URL: http://topupnet:8080
       PAYLINK_BILLERS_INTEGRATION_ENABLED: "true"
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: "5672"

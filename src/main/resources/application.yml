@@ -35,6 +35,12 @@ paylink:
     electroco:
       base-url: ${ELECTROCO_BASE_URL:http://localhost:8091}
       timeout: ${ELECTROCO_TIMEOUT:10s}
+    aquaco:
+      base-url: ${AQUACO_BASE_URL:http://localhost:8092}
+      timeout: ${AQUACO_TIMEOUT:10s}
+    topupnet:
+      base-url: ${TOPUPNET_BASE_URL:http://localhost:8093}
+      timeout: ${TOPUPNET_TIMEOUT:10s}
 
 management:
   endpoints:
