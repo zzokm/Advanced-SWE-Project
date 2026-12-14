@@ -1,9 +1,45 @@
 from decimal import Decimal
+import csv
+from datetime import date, datetime
+from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import time
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
+from zoneinfo import ZoneInfo
+
+
+CAIRO = ZoneInfo("Africa/Cairo")
+SETTLEMENT_COLUMNS = ("payment_reference", "biller_reference", "amount", "paid_at")
+
+
+def settlement_csv(day, payments, discrepancy="none"):
+    """Render accepted payments for the requested Africa/Cairo calendar day."""
+    if discrepancy not in {"none", "add", "drop"}:
+        raise ValueError("BILLER_SETTLEMENT_DISCREPANCY must be none, add, or drop")
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(SETTLEMENT_COLUMNS)
+    rows = []
+    for reference, payment in payments.items():
+        if payment.get("status") != "PAID" or not payment.get("paidAt"):
+            continue
+        paid_at = datetime.fromisoformat(payment["paidAt"])
+        if paid_at.astimezone(CAIRO).date() != day:
+            continue
+        rows.append((paid_at, (reference, payment["externalReference"], payment["amount"], payment["paidAt"])))
+    rows.sort(key=lambda row: (row[0], row[1][0]))
+    if discrepancy == "drop" and rows:
+        rows.pop()
+    elif discrepancy == "add":
+        fake_reference = "PAY-00000000-0000-0000-0000-000000000000"
+        fake_paid_at = datetime.combine(day, datetime.min.time(), CAIRO)
+        rows.append((fake_paid_at, (fake_reference, f"ELEC-PAY-{fake_reference}", "1.00",
+                                    fake_paid_at.isoformat(timespec="seconds"))))
+    for _, row in rows:
+        writer.writerow(row)
+    return output.getvalue()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -24,6 +60,23 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/actuator/health":
             return self.send_json(200, {"status": "UP"})
+        if path.startswith("/api/settlements/"):
+            raw_day = unquote(path.removeprefix("/api/settlements/"))
+            try:
+                day = date.fromisoformat(raw_day)
+                if day.isoformat() != raw_day:
+                    raise ValueError("day must use YYYY-MM-DD")
+            except ValueError:
+                return self.send_json(400, {"reason": "Settlement day must use YYYY-MM-DD"})
+            body = settlement_csv(day, self.payments,
+                                  os.getenv("BILLER_SETTLEMENT_DISCREPANCY", "none").lower())
+            encoded = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+            return
         if path.startswith("/api/payments/"):
             ref = path.rsplit("/", 1)[-1]
             payment = self.payments.get(ref)
@@ -59,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 payment = {"status": status, "externalReference": f"ELEC-PAY-{ref}"}
             payment.update({"externalReference": f"ELEC-PAY-{ref}",
+                       "amount": format(Decimal(str(body["amount"])), ".2f"),
+                       "paidAt": datetime.now(CAIRO).isoformat(timespec="seconds") if status == "PAID" else None,
                        "reason": "Configured mock refusal" if status == "FAILED" else None}
             )
             self.payments[ref] = payment
@@ -66,4 +121,5 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"reason": "Not found"})
 
 
-ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), Handler).serve_forever()
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), Handler).serve_forever()

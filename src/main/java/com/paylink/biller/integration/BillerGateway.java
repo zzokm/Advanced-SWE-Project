@@ -20,7 +20,7 @@ public interface BillerGateway {
                          String description) { }
 
     record PaymentResult(String billerCode, String paymentReference, PaymentStatus status,
-                         String externalReference, String reason) { }
+                         String externalReference, BillerFailureCode failureCode, String reason) { }
 
     enum PaymentStatus { ACCEPTED, COMPLETED, FAILED, UNKNOWN }
 }

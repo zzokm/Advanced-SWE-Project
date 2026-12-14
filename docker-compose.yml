@@ -3,6 +3,8 @@ services:
     build:
       context: ./mocks/electroco
     container_name: paylink-electroco-mock
+    environment:
+      BILLER_SETTLEMENT_DISCREPANCY: ${BILLER_SETTLEMENT_DISCREPANCY:-none}
     ports:
       - "8091:8080"
     healthcheck:
