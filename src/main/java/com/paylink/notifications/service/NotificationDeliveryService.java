@@ -9,16 +9,16 @@ import com.paylink.notifications.persistence.NotificationAttemptRepository;
 import com.paylink.notifications.persistence.NotificationMessageEntity;
 import com.paylink.notifications.persistence.NotificationMessageRepository;
 import com.paylink.notifications.port.NotificationProviderPort;
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
- * Sends one stored message through its channel and records the attempt. A provider failure never
- * reaches the caller.
- *
- * <p>The properties are injected now because the retry rules of FR-23 use them.
+ * Sends one stored message through its channel and records every attempt (FR-23). A failed send is
+ * retried up to the configured number of times, then the message is marked Undelivered. A provider
+ * failure never reaches the caller, so a payment is never affected by it (hard case #5).
  */
 @Service
 public class NotificationDeliveryService {
@@ -43,20 +43,34 @@ public class NotificationDeliveryService {
     }
 
     public NotificationStatus deliver(NotificationMessageEntity message) {
-        String error = trySend(message);
-        attempts.save(
-                new NotificationAttemptEntity(
-                        message.getId(),
-                        1,
-                        error == null ? AttemptResult.SUCCESS : AttemptResult.FAILED,
-                        error));
-        if (error == null) {
-            message.markDelivered();
-        } else {
-            message.markUndelivered();
+        int maxAttempts = 1 + Math.max(0, properties.maxRetries());
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            String error = trySend(message);
+            attempts.save(
+                    new NotificationAttemptEntity(
+                            message.getId(),
+                            attempt,
+                            error == null ? AttemptResult.SUCCESS : AttemptResult.FAILED,
+                            error));
+            if (error == null) {
+                message.markDelivered();
+                messages.save(message);
+                return NotificationStatus.DELIVERED;
+            }
+            if (attempt < maxAttempts) {
+                Duration delay = properties.retryDelay();
+                if (!delay.isZero()) {
+                    try {
+                        Thread.sleep(delay.toMillis());
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
         }
+        message.markUndelivered();
         messages.save(message);
-        return message.getStatus();
+        return NotificationStatus.UNDELIVERED;
     }
 
     /** Returns null when the message was sent, otherwise the reason it was not. Never throws. */
