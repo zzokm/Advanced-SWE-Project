@@ -8,4 +8,6 @@ public interface NotificationAttemptRepository
         extends JpaRepository<NotificationAttemptEntity, UUID> {
 
     List<NotificationAttemptEntity> findByMessageIdOrderByAttemptNumber(UUID messageId);
+
+    long countByMessageId(UUID messageId);
 }

@@ -18,7 +18,11 @@ import org.springframework.stereotype.Service;
 /**
  * Sends one stored message through its channel and records every attempt (FR-23). A failed send is
  * retried up to the configured number of times, then the message is marked Undelivered. A provider
- * failure never reaches the caller, so a payment is never affected by it (hard case #5).
+ * failure never reaches the caller, so a payment is never affected by it (hard case #5). Database
+ * failures do propagate, so the broker can redeliver the event.
+ *
+ * <p>A message resumed after an interrupted run continues its attempt numbering after the attempts
+ * already recorded.
  */
 @Service
 public class NotificationDeliveryService {
@@ -43,18 +47,24 @@ public class NotificationDeliveryService {
     }
 
     public NotificationStatus deliver(NotificationMessageEntity message) {
-        int maxAttempts = 1 + Math.max(0, properties.maxRetries());
-        for (int attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
+        int attemptsAllowed = 1 + Math.max(0, properties.maxRetries());
+        int firstAttempt = nextAttemptNumber(message);
+        int lastAttempt = firstAttempt + attemptsAllowed - 1;
+        for (int attemptNumber = firstAttempt; attemptNumber <= lastAttempt; attemptNumber++) {
             String error = trySend(message);
             recordAttempt(message, attemptNumber, error);
             if (error == null) {
                 return finish(message, NotificationStatus.DELIVERED);
             }
-            if (attemptNumber < maxAttempts) {
+            if (attemptNumber < lastAttempt) {
                 pauseBeforeRetry();
             }
         }
         return finish(message, NotificationStatus.UNDELIVERED);
+    }
+
+    private int nextAttemptNumber(NotificationMessageEntity message) {
+        return (int) attempts.countByMessageId(message.getId()) + 1;
     }
 
     private void recordAttempt(NotificationMessageEntity message, int attemptNumber, String error) {

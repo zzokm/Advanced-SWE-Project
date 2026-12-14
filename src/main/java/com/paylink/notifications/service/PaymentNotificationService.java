@@ -5,26 +5,33 @@ import com.paylink.common.events.PaymentCompletedPayload;
 import com.paylink.common.events.PaymentFailedPayload;
 import com.paylink.notifications.api.NotificationPort;
 import com.paylink.notifications.domain.NotificationChannel;
+import com.paylink.notifications.domain.NotificationStatus;
 import com.paylink.notifications.persistence.NotificationMessageEntity;
 import com.paylink.notifications.persistence.NotificationMessageRepository;
 import com.paylink.notifications.port.BillerNameLookupPort;
 import com.paylink.notifications.port.Contact;
 import com.paylink.notifications.port.RecipientContactPort;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** Turns payment events into one message per channel and hands each to delivery (FR-22). */
+/**
+ * Turns payment events into one message per channel and hands each to delivery (FR-22).
+ *
+ * <p>Processing is recoverable. All messages of an event are stored in one transaction, before any
+ * send, so a failure there stores nothing and the exception reaches the broker, which retries or
+ * dead-letters the event. Sending happens after that commit. A message left Pending by an
+ * interrupted run is sent when the event is redelivered. Provider failures are recorded as
+ * Undelivered and never thrown.
+ */
 @Service
 public class PaymentNotificationService implements NotificationPort {
-
-    private static final Logger log = LoggerFactory.getLogger(PaymentNotificationService.class);
 
     /** Channels are independent (FR-22, criterion 5). Push goes first so SMS retries never delay it. */
     private static final List<NotificationChannel> CHANNELS =
@@ -35,18 +42,21 @@ public class PaymentNotificationService implements NotificationPort {
     private final NotificationTemplates templates;
     private final NotificationMessageRepository messages;
     private final NotificationDeliveryService delivery;
+    private final TransactionTemplate transaction;
 
     public PaymentNotificationService(
             RecipientContactPort contacts,
             BillerNameLookupPort billers,
             NotificationTemplates templates,
             NotificationMessageRepository messages,
-            NotificationDeliveryService delivery) {
+            NotificationDeliveryService delivery,
+            PlatformTransactionManager transactionManager) {
         this.contacts = contacts;
         this.billers = billers;
         this.templates = templates;
         this.messages = messages;
         this.delivery = delivery;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -56,7 +66,7 @@ public class PaymentNotificationService implements NotificationPort {
         values.put("biller", billers.nameOf(payload.billerId()));
         values.put("amount", payload.billAmount());
         values.put("total", payload.totalAmount());
-        notifyChannels(
+        process(
                 eventId,
                 EventNames.PAYMENT_COMPLETED,
                 payload.paymentId(),
@@ -71,7 +81,7 @@ public class PaymentNotificationService implements NotificationPort {
         values.put("biller", billers.nameOf(payload.billerId()));
         values.put("total", payload.totalAmount());
         values.put("reason", templates.reasonFor(payload.failureCode()));
-        notifyChannels(
+        process(
                 eventId,
                 EventNames.PAYMENT_FAILED,
                 payload.paymentId(),
@@ -79,20 +89,41 @@ public class PaymentNotificationService implements NotificationPort {
                 values);
     }
 
-    private void notifyChannels(
+    private void process(
             UUID eventId,
             String eventName,
             UUID paymentId,
             UUID customerId,
             Map<String, String> values) {
         Contact contact = contacts.contactFor(customerId);
+        List<NotificationMessageEntity> toDeliver =
+                transaction.execute(
+                        status ->
+                                storeMessages(
+                                        eventId, eventName, paymentId, customerId, contact, values));
+        if (toDeliver != null) {
+            toDeliver.forEach(delivery::deliver);
+        }
+    }
+
+    /** Stores the missing messages and returns every message of this event still waiting to be sent. */
+    private List<NotificationMessageEntity> storeMessages(
+            UUID eventId,
+            String eventName,
+            UUID paymentId,
+            UUID customerId,
+            Contact contact,
+            Map<String, String> values) {
         for (NotificationChannel channel : CHANNELS) {
             String recipient = recipientFor(channel, contact, customerId);
-            if (recipient == null) {
+            if (recipient == null
+                    || messages.existsByPaymentIdAndEventNameAndChannel(
+                            paymentId, eventName, channel)) {
                 continue;
             }
             String templateKey = NotificationTemplates.keyFor(eventName, channel);
-            createIfNew(
+            messages.save(
+                    new NotificationMessageEntity(
                             eventId,
                             eventName,
                             paymentId,
@@ -100,9 +131,14 @@ public class PaymentNotificationService implements NotificationPort {
                             channel,
                             templateKey,
                             recipient,
-                            templates.render(templateKey, values))
-                    .ifPresent(delivery::deliver);
+                            templates.render(templateKey, values)));
         }
+        List<NotificationMessageEntity> pending =
+                new ArrayList<>(
+                        messages.findByPaymentIdAndEventNameAndStatus(
+                                paymentId, eventName, NotificationStatus.PENDING));
+        pending.sort(Comparator.comparingInt(message -> CHANNELS.indexOf(message.getChannel())));
+        return pending;
     }
 
     /** SMS and email use the contact details. Push uses the customer id: no push token is stored yet. */
@@ -115,37 +151,5 @@ public class PaymentNotificationService implements NotificationPort {
                     case PUSH -> customerId.toString();
                 };
         return recipient == null || recipient.isBlank() ? null : recipient;
-    }
-
-    /** A repeated outcome creates no second message (FR-22, criterion 4). */
-    private Optional<NotificationMessageEntity> createIfNew(
-            UUID eventId,
-            String eventName,
-            UUID paymentId,
-            UUID customerId,
-            NotificationChannel channel,
-            String templateKey,
-            String recipient,
-            String body) {
-        if (messages.existsByPaymentIdAndEventNameAndChannel(paymentId, eventName, channel)) {
-            log.info("Duplicate {} for payment {} on {}, not sent again", eventName, paymentId, channel);
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(
-                    messages.save(
-                            new NotificationMessageEntity(
-                                    eventId,
-                                    eventName,
-                                    paymentId,
-                                    customerId,
-                                    channel,
-                                    templateKey,
-                                    recipient,
-                                    body)));
-        } catch (DataIntegrityViolationException duplicate) {
-            // Another consumer thread stored the same message first.
-            return Optional.empty();
-        }
     }
 }
