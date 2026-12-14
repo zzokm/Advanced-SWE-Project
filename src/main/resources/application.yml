@@ -35,6 +35,11 @@ paylink:
     electroco:
       base-url: ${ELECTROCO_BASE_URL:http://localhost:8091}
       timeout: ${ELECTROCO_TIMEOUT:10s}
+  notifications:
+    max-retries: 3
+    retry-delay: 2s
+    failure-reasons:
+      default: The biller could not process your payment.
 
 management:
   endpoints:
