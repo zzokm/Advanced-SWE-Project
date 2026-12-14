@@ -58,6 +58,9 @@ jobs:
           docker compose logs
           exit 1
 
+      - name: Verify Register, Top-Up, Inquiry and ElectroCo Payment Journey
+        run: python scripts/compose_journey.py
+
       - name: Teardown Docker Compose
         if: always()
         run: docker compose down -v
