@@ -96,6 +96,10 @@ public class PaymentService {
             return toResult(existing, "Idempotent replay");
         }
 
+        // Reject unknown/inactive services and invalid customer fields before persisting or holding money.
+        billerGateway.validatePayment(
+                command.billerId(), command.serviceId(), money(command.billAmount()), command.customerInput());
+
         BigDecimal billAmount = money(command.billAmount());
         BigDecimal feeAmount = money(fees.calculateFee(command.billerId(), command.serviceId(), billAmount));
         BigDecimal total = money(billAmount.add(feeAmount));
@@ -113,7 +117,8 @@ public class PaymentService {
                 feeAmount,
                 total,
                 PaymentStatus.INITIATED,
-                OffsetDateTime.now(clock));
+                OffsetDateTime.now(clock),
+                command.customerInput());
         try {
             payment = payments.save(payment);
         } catch (PaymentWriteConflictException e) {
@@ -152,7 +157,8 @@ public class PaymentService {
 
         // The biller is owed the bill amount only; the service fee is PayLink's income.
         BillerPaymentResult billerResult =
-                billerGateway.submitPayment(command.billerId(), payment.getReference(), billAmount);
+                billerGateway.submitPayment(command.billerId(), command.serviceId(), payment.getReference(),
+                        billAmount, payment.getCustomerInput());
         return applyBillerResult(payment.getId(), billerResult);
     }
 
@@ -165,7 +171,7 @@ public class PaymentService {
         validateInquiry(command);
         BillInquiryPort.InquiryResult answer =
                 billInquiry.inquire(
-                        command.billerId(), command.serviceId(), command.customerReference());
+                        command.billerId(), command.serviceId(), command.customerReference(), command.customerInput());
         if (!answer.available()) {
             throw new BillInquiryFailedException(answer.reason());
         }
@@ -209,12 +215,17 @@ public class PaymentService {
             case REFUSED -> {
                 if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER || payment.getStatus() == PaymentStatus.UNKNOWN) {
                     payment.clearRetry();
-                    payment.transitionTo(PaymentStatus.FAILED, result.reason() == null ? "Biller refused" : result.reason());
+                    String failureCode = stableFailureCode(result.failureCode());
+                    payment.setFailureCode(failureCode);
+                    payment.transitionTo(PaymentStatus.FAILED,
+                            safeFailureReason(failureCode, result.reason()));
                     refundFailedPayment(payment);
                 }
             }
             case TIMEOUT -> {
                 if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER) {
+                    payment.setFailureCode(stableFailureCode(
+                            result.failureCode() == null ? "BILLER_TIMEOUT" : result.failureCode()));
                     payment.transitionTo(PaymentStatus.UNKNOWN, "Biller timeout - pending confirmation");
                     scheduleNextRetry(payment);
                 }
@@ -238,6 +249,9 @@ public class PaymentService {
         return switch (payment.getStatus()) {
             case COMPLETED -> "Payment completed";
             case UNKNOWN -> "Biller did not answer; payment is being processed and money stays held";
+            case REFUNDED -> payment.getFailureReason() == null
+                    ? "Payment was refunded"
+                    : payment.getFailureReason() + " Your held funds have been returned.";
             default -> "Biller result applied";
         };
     }
@@ -258,7 +272,8 @@ public class PaymentService {
         // Retries must resend the same bill amount, never the total including the fee.
         BillerPaymentResult result =
                 billerGateway.submitPayment(
-                        payment.getBillerId(), payment.getReference(), payment.getBillAmount());
+                        payment.getBillerId(), payment.getServiceId(), payment.getReference(),
+                        payment.getBillAmount(), payment.getCustomerInput());
         if (result.status() == BillerGatewayPort.BillerPaymentStatus.TIMEOUT) {
             scheduleNextRetry(payment);
             return toResult(payments.save(payment), "Still unknown after retry");
@@ -328,6 +343,7 @@ public class PaymentService {
                 && Objects.equals(payment.getBillerId(), command.billerId())
                 && Objects.equals(payment.getServiceId(), command.serviceId())
                 && Objects.equals(payment.getAgentId(), command.agentId())
+                && Objects.equals(payment.getCustomerInput(), command.customerInput())
                 && payment.getBillAmount().compareTo(money(command.billAmount())) == 0;
     }
 
@@ -351,8 +367,9 @@ public class PaymentService {
         Objects.requireNonNull(command.customerId(), "customerId");
         Objects.requireNonNull(command.billerId(), "billerId");
         Objects.requireNonNull(command.serviceId(), "serviceId");
-        if (command.customerReference() == null || command.customerReference().isBlank()) {
-            throw new IllegalArgumentException("customerReference is required");
+        if ((command.customerReference() == null || command.customerReference().isBlank())
+                && command.customerInput().isEmpty()) {
+            throw new IllegalArgumentException("customer input is required");
         }
     }
 
@@ -374,6 +391,25 @@ public class PaymentService {
                 payment.getBillAmount(),
                 payment.getFeeAmount(),
                 payment.getTotalAmount(),
-                message);
+                message,
+                payment.getFailureCode(),
+                payment.getFailureReason());
+    }
+
+    private static String stableFailureCode(String code) {
+        return switch (code == null ? "" : code) {
+            case "BILLER_REFUSED", "BILLER_ERROR", "BILLER_TIMEOUT", "INVALID_BILLER_RESPONSE" -> code;
+            default -> "BILLER_REFUSED";
+        };
+    }
+
+    private static String safeFailureReason(String code, String ignoredProviderReason) {
+        return switch (code) {
+            case "BILLER_ERROR" -> "The biller returned an error; your payment is being checked.";
+            case "BILLER_TIMEOUT" -> "The biller did not respond; your payment is being checked.";
+            case "INVALID_BILLER_RESPONSE" ->
+                    "The biller response could not be confirmed; your payment is being checked.";
+            default -> "The biller declined this payment.";
+        };
     }
 }

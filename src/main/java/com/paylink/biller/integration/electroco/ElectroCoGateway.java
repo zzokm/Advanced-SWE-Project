@@ -2,10 +2,13 @@ package com.paylink.biller.integration.electroco;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.paylink.biller.integration.BillerGateway;
+import com.paylink.biller.integration.BillerFailureCode;
+import com.paylink.biller.integration.BillerGatewayException;
 import com.paylink.biller.integration.BillerTimeoutException;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Locale;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -46,7 +49,10 @@ public class ElectroCoGateway implements BillerGateway {
         ElectroPayment result = request("/api/payments",
                 Map.of("paymentReference", paymentReference, "amount", amount, "meterNumber", required(customerInput, "meterNumber")),
                 ElectroPayment.class);
-        return new PaymentResult(billerCode(), paymentReference, mapStatus(result.status()), result.externalReference(), result.reason());
+        PaymentStatus status = mapStatus(result.status());
+        BillerFailureCode failureCode = failureCode(status, result.status());
+        return new PaymentResult(billerCode(), paymentReference, status, result.externalReference(), failureCode,
+                failureCode == null ? null : failureCode.customerMessage());
     }
 
     @Override
@@ -73,7 +79,7 @@ public class ElectroCoGateway implements BillerGateway {
         try {
             return mapper.readValue(json, type);
         } catch (java.io.IOException ex) {
-            throw new IllegalStateException("Invalid response from " + billerCode(), ex);
+            throw new BillerGatewayException(BillerFailureCode.INVALID_BILLER_RESPONSE, ex);
         }
     }
 
@@ -92,16 +98,16 @@ public class ElectroCoGateway implements BillerGateway {
             else builder.GET();
             var response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("Biller returned HTTP " + response.statusCode());
+                throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, null);
             }
             return response.body();
         } catch (java.net.http.HttpTimeoutException ex) {
             throw new BillerTimeoutException(billerCode(), ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while calling " + billerCode(), ex);
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
         } catch (java.io.IOException ex) {
-            throw new IllegalStateException("Could not call " + billerCode(), ex);
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
         }
     }
 
@@ -119,12 +125,21 @@ public class ElectroCoGateway implements BillerGateway {
     }
 
     private static PaymentStatus mapStatus(String status) {
-        return switch (status.toUpperCase()) {
+        if (status == null) return PaymentStatus.UNKNOWN;
+        return switch (status.toUpperCase(Locale.ROOT)) {
             case "PAID", "COMPLETED", "SUCCESS" -> PaymentStatus.COMPLETED;
             case "FAILED", "REJECTED" -> PaymentStatus.FAILED;
             case "ACCEPTED", "PENDING" -> PaymentStatus.ACCEPTED;
             default -> PaymentStatus.UNKNOWN;
         };
+    }
+
+    private static BillerFailureCode failureCode(PaymentStatus status, String providerStatus) {
+        if (status == PaymentStatus.FAILED) return BillerFailureCode.BILLER_REFUSED;
+        if (status == PaymentStatus.UNKNOWN || providerStatus == null || providerStatus.isBlank()) {
+            return BillerFailureCode.INVALID_BILLER_RESPONSE;
+        }
+        return null;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

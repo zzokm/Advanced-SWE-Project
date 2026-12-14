@@ -60,7 +60,7 @@ class BillerTimeoutApiTest {
 
     @Test
     void aBillerThatTakesTwelveSecondsBecomesUnknownInsteadOfBlocking() throws Exception {
-        when(billerGateway.submitPayment(any(), any(), any()))
+        when(billerGateway.submitPayment(any(), any(), any(), any(), any()))
                 .thenAnswer(
                         call -> {
                             Thread.sleep(12_000);

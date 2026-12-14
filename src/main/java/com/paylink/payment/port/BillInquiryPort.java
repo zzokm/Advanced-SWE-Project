@@ -2,6 +2,7 @@ package com.paylink.payment.port;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.Map;
 
 /**
  * Asks a biller what a customer owes before paying (section 2.2 step 2, FR-8).
@@ -13,6 +14,12 @@ import java.util.UUID;
 public interface BillInquiryPort {
 
     InquiryResult inquire(UUID billerId, UUID serviceId, String customerReference);
+
+    /** Catalog-aware overload for services with one or more named input fields. */
+    default InquiryResult inquire(
+            UUID billerId, UUID serviceId, String customerReference, Map<String, String> customerInput) {
+        return inquire(billerId, serviceId, customerReference);
+    }
 
     /** Either a bill amount or the reason the biller could not answer. */
     record InquiryResult(boolean available, BigDecimal billAmount, String reason) {

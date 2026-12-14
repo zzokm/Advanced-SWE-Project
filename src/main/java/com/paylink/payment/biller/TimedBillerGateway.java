@@ -2,7 +2,9 @@ package com.paylink.payment.biller;
 
 import com.paylink.payment.port.BillerGatewayPort;
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,8 +47,28 @@ public class TimedBillerGateway implements BillerGatewayPort, DisposableBean {
     @Override
     public BillerPaymentResult submitPayment(
             UUID billerId, String reference, BigDecimal amount) {
-        Future<BillerPaymentResult> call =
-                executor.submit(() -> delegate.submitPayment(billerId, reference, amount));
+        return call(() -> delegate.submitPayment(billerId, reference, amount), billerId, reference);
+    }
+
+    @Override
+    public BillerPaymentResult submitPayment(
+            UUID billerId, UUID serviceId, String reference, BigDecimal amount, Map<String, String> customerInput) {
+        return call(() -> delegate.submitPayment(billerId, serviceId, reference, amount, customerInput),
+                billerId, reference);
+    }
+
+    @Override
+    public void validatePayment(UUID billerId, UUID serviceId, BigDecimal amount, Map<String, String> customerInput) {
+        delegate.validatePayment(billerId, serviceId, amount, customerInput);
+    }
+
+    @Override
+    public BillerPaymentResult queryStatus(UUID billerId, String reference) {
+        return call(() -> delegate.queryStatus(billerId, reference), billerId, reference);
+    }
+
+    private BillerPaymentResult call(Callable<BillerPaymentResult> request, UUID billerId, String reference) {
+        Future<BillerPaymentResult> call = executor.submit(request);
         try {
             return call.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
@@ -57,10 +79,11 @@ public class TimedBillerGateway implements BillerGatewayPort, DisposableBean {
                     timeoutMillis,
                     reference);
             return BillerPaymentResult.timeout(
-                    "Biller did not answer within " + timeoutMillis + " ms");
+                    "BILLER_TIMEOUT", "The biller did not respond; your payment is being checked.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return BillerPaymentResult.timeout("Interrupted while waiting for the biller");
+            return BillerPaymentResult.timeout(
+                    "BILLER_TIMEOUT", "The biller did not respond; your payment is being checked.");
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof RuntimeException runtime) {

@@ -3,6 +3,8 @@ services:
     build:
       context: ./mocks/electroco
     container_name: paylink-electroco-mock
+    environment:
+      BILLER_SETTLEMENT_DISCREPANCY: ${BILLER_SETTLEMENT_DISCREPANCY:-none}
     ports:
       - "8091:8080"
     healthcheck:
@@ -52,6 +54,7 @@ services:
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink
       ELECTROCO_BASE_URL: http://electroco:8080
+      PAYLINK_BILLERS_INTEGRATION_ENABLED: "true"
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: "5672"
       SPRING_RABBITMQ_USERNAME: paylink

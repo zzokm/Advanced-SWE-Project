@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.Map;
 
 /** Payment aggregate root (minimal skeleton for Member B flow). */
 public class Payment {
@@ -16,11 +17,13 @@ public class Payment {
     private final UUID billerId;
     private final UUID serviceId;
     private final UUID agentId;
+    private final Map<String, String> customerInput;
     private final BigDecimal billAmount;
     private final BigDecimal feeAmount;
     private final BigDecimal totalAmount;
     private PaymentStatus status;
     private String failureReason;
+    private String failureCode;
     private String billerExternalRef;
     private int retryCount;
     private OffsetDateTime nextRetryAt;
@@ -41,6 +44,25 @@ public class Payment {
             BigDecimal totalAmount,
             PaymentStatus status,
             OffsetDateTime createdAt) {
+        this(id, reference, idempotencyKey, customerId, walletId, billerId, serviceId, agentId,
+                billAmount, feeAmount, totalAmount, status, createdAt, Map.of());
+    }
+
+    public Payment(
+            UUID id,
+            String reference,
+            String idempotencyKey,
+            UUID customerId,
+            UUID walletId,
+            UUID billerId,
+            UUID serviceId,
+            UUID agentId,
+            BigDecimal billAmount,
+            BigDecimal feeAmount,
+            BigDecimal totalAmount,
+            PaymentStatus status,
+            OffsetDateTime createdAt,
+            Map<String, String> customerInput) {
         this.id = Objects.requireNonNull(id, "id");
         this.reference = requireText(reference, "reference");
         this.idempotencyKey = requireText(idempotencyKey, "idempotencyKey");
@@ -49,6 +71,7 @@ public class Payment {
         this.billerId = Objects.requireNonNull(billerId, "billerId");
         this.serviceId = Objects.requireNonNull(serviceId, "serviceId");
         this.agentId = agentId;
+        this.customerInput = customerInput == null ? Map.of() : Map.copyOf(customerInput);
         this.billAmount = requireMoney(billAmount, "billAmount");
         this.feeAmount = requireMoney(feeAmount, "feeAmount");
         this.totalAmount = requireMoney(totalAmount, "totalAmount");
@@ -82,6 +105,32 @@ public class Payment {
             OffsetDateTime nextRetryAt,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {
+        return rehydrate(id, reference, idempotencyKey, customerId, walletId, billerId, serviceId,
+                agentId, billAmount, feeAmount, totalAmount, status, failureReason, billerExternalRef,
+                retryCount, nextRetryAt, createdAt, updatedAt, Map.of(), null);
+    }
+
+    public static Payment rehydrate(
+            UUID id,
+            String reference,
+            String idempotencyKey,
+            UUID customerId,
+            UUID walletId,
+            UUID billerId,
+            UUID serviceId,
+            UUID agentId,
+            BigDecimal billAmount,
+            BigDecimal feeAmount,
+            BigDecimal totalAmount,
+            PaymentStatus status,
+            String failureReason,
+            String billerExternalRef,
+            int retryCount,
+            OffsetDateTime nextRetryAt,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt,
+            Map<String, String> customerInput,
+            String failureCode) {
         Payment payment =
                 new Payment(
                         id,
@@ -96,8 +145,10 @@ public class Payment {
                         feeAmount,
                         totalAmount,
                         status,
-                        createdAt);
+                        createdAt,
+                        customerInput);
         payment.failureReason = failureReason;
+        payment.failureCode = failureCode;
         payment.billerExternalRef = billerExternalRef;
         payment.retryCount = retryCount;
         payment.nextRetryAt = nextRetryAt;
@@ -112,8 +163,9 @@ public class Payment {
         if (next == PaymentStatus.FAILED || next == PaymentStatus.REJECTED) {
             this.failureReason = reason;
         }
-        if (next == PaymentStatus.COMPLETED || next == PaymentStatus.REFUNDED) {
+        if (next == PaymentStatus.COMPLETED) {
             this.failureReason = null;
+            this.failureCode = null;
         }
     }
 
@@ -123,6 +175,7 @@ public class Payment {
                 && Objects.equals(billerId, other.billerId)
                 && Objects.equals(serviceId, other.serviceId)
                 && Objects.equals(agentId, other.agentId)
+                && Objects.equals(customerInput, other.customerInput)
                 && billAmount.compareTo(other.billAmount) == 0
                 && totalAmount.compareTo(other.totalAmount) == 0;
     }
@@ -131,6 +184,10 @@ public class Payment {
         if (ref != null && !ref.isBlank()) {
             this.billerExternalRef = ref;
         }
+    }
+
+    public void setFailureCode(String failureCode) {
+        this.failureCode = failureCode;
     }
 
     public void scheduleRetry(OffsetDateTime when) {
@@ -166,11 +223,13 @@ public class Payment {
     public UUID getBillerId() { return billerId; }
     public UUID getServiceId() { return serviceId; }
     public UUID getAgentId() { return agentId; }
+    public Map<String, String> getCustomerInput() { return customerInput; }
     public BigDecimal getBillAmount() { return billAmount; }
     public BigDecimal getFeeAmount() { return feeAmount; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public PaymentStatus getStatus() { return status; }
     public String getFailureReason() { return failureReason; }
+    public String getFailureCode() { return failureCode; }
     public String getBillerExternalRef() { return billerExternalRef; }
     public int getRetryCount() { return retryCount; }
     public OffsetDateTime getNextRetryAt() { return nextRetryAt; }

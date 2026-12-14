@@ -83,11 +83,13 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepositoryPort {
         entity.setBillerId(payment.getBillerId());
         entity.setServiceId(payment.getServiceId());
         entity.setAgentId(payment.getAgentId());
+        entity.setCustomerInput(payment.getCustomerInput());
         entity.setBillAmount(payment.getBillAmount());
         entity.setFeeAmount(payment.getFeeAmount());
         entity.setTotalAmount(payment.getTotalAmount());
         entity.setState(payment.getStatus());
         entity.setFailureReason(payment.getFailureReason());
+        entity.setFailureCode(payment.getFailureCode());
         entity.setBillerExternalRef(payment.getBillerExternalRef());
         entity.setRetryCount(payment.getRetryCount());
         entity.setNextRetryAt(payment.getNextRetryAt());
@@ -114,6 +116,8 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepositoryPort {
                 entity.getRetryCount(),
                 entity.getNextRetryAt(),
                 entity.getCreatedAt(),
-                entity.getUpdatedAt());
+                entity.getUpdatedAt(),
+                entity.getCustomerInput(),
+                entity.getFailureCode());
     }
 }
