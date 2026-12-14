@@ -48,9 +48,9 @@ The Docker image, CI pipeline and the rest of the team use Java 21, so Java 21 i
 | `POST` | `/api/v1/payments/inquiry` | Bill inquiry: bill, fee, total and remaining daily limit |
 | `GET` | `/api/v1/payments/{paymentId}` | Payment status |
 
-`POST /api/v1/payments` returns the original result when the same idempotency key and payload are sent again, and `409` when the key is reused with a different payload. Money is held before the biller is called; a biller that does not answer within 10 seconds (`paylink.payment.biller-timeout-ms`) makes the payment `UNKNOWN` with the money still held, and it is retried after 1, 5 and 15 minutes before waiting for reconciliation.
+`POST /api/v1/payments` returns the original result when the same idempotency key and payload are sent again, and `409` when the key is reused with a different payload. Pass biller-specific values in `customerInput`, for example `{"meterNumber":"123456"}`. Active catalog fields are validated before a payment is stored or money is held. The same values are retained with the payment for retries and are not returned in payment API responses or logged. Money is held before the biller is called; a biller that does not answer within 10 seconds (`paylink.payment.biller-timeout-ms`) makes the payment `UNKNOWN` with the money still held. The biller bridge exposes a status query; the scheduled retry caller still needs to use it instead of resubmitting an `UNKNOWN` payment.
 
-`POST /api/v1/payments/inquiry` creates no payment and moves no money. It answers `422` when the bill is outside 5.00-10,000.00 EGP or the total would break the customer's daily limit (5,000.00 EGP basic, 30,000.00 EGP verified), and `502` when the biller cannot answer. All limits are configuration values under `paylink.limits`.
+`POST /api/v1/payments/inquiry` creates no payment and moves no money. Send either `customerInput` or the legacy `customerReference` field; the latter maps to the only configured service input field. It answers `422` when the bill is outside the configured service range or the total would break the customer's daily limit, and `502` when the biller cannot answer. All limits are configuration values under `paylink.limits`.
 
 Example:
 
@@ -58,14 +58,14 @@ Example:
 curl -X POST http://localhost:8080/api/v1/payments \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: demo-key-1" \
-  -d '{"customerId":"...","walletId":"...","billerId":"...","serviceId":"...","billAmount":100.00}'
+  -d '{"customerId":"...","walletId":"...","billerId":"...","serviceId":"...","billAmount":100.00,"customerInput":{"meterNumber":"123456"}}'
 ```
 
-## Temporary Integration Stubs
+## Integration mode
 
-The Fees and Biller Integration modules are still owned by other team members. Until their adapters are merged, `com.paylink.payment.stub.PlaceholderPortConfiguration` supplies a `0.00` fee, a biller that confirms immediately, and an inquiry that returns `paylink.ports.stub-bill-amount` (350.00 EGP). It is enabled by `paylink.ports.stubs-enabled` and must be removed or disabled for the final integration; it is not production behaviour.
+Outside Docker Compose, the payment application uses `com.paylink.payment.stub.PlaceholderPortConfiguration` unless `paylink.billers.integration.enabled=true`; the placeholder biller confirms immediately and the placeholder inquiry returns 350.00 EGP. Docker Compose enables the real ElectroCo bridge with `PAYLINK_BILLERS_INTEGRATION_ENABLED=true` and seeds an ElectroCo electricity service plus required meter-number field. This wiring is being reviewed in stacked PRs and is not yet merged to `main`.
 
-Because the Biller Catalog API is not merged yet, paying a bill against PostgreSQL also requires `billers` and `services` rows. The H2 tests do not enforce these foreign keys.
+For the Compose demo, register/credit a customer, read the ElectroCo and service UUIDs from `GET /api/v1/billers`, then call inquiry and payment with `customerInput`. An inactive or mismatched catalog service, unknown input field, missing required input, invalid pattern, or out-of-range amount is rejected before a wallet hold. `UNKNOWN` retains funds; do not treat a timeout as a failed payment.
 
 ## Design and Requirements
 

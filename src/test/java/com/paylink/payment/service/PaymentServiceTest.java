@@ -119,6 +119,7 @@ class PaymentServiceTest {
         PaymentResult result = service.initiate(command("idem-1", "350.00"));
 
         assertThat(result.status()).isEqualTo(PaymentStatus.UNKNOWN);
+        assertThat(result.failureCode()).isEqualTo("BILLER_TIMEOUT");
         assertThat(wallet.chargeCalls.get()).isZero();
         assertThat(wallet.releaseCalls.get()).isZero();
         Payment stored = repo.findById(result.paymentId()).orElseThrow();
@@ -139,6 +140,32 @@ class PaymentServiceTest {
     }
 
     @Test
+    void sendsConfiguredCustomerInputToTheBillerAdapter() {
+        wallet.available = new BigDecimal("500.00");
+        PaymentCommand base = fixedCommand("idem-input", "100.00");
+        PaymentCommand command = new PaymentCommand(base.customerId(), base.walletId(), base.billerId(),
+                base.serviceId(), base.billAmount(), base.idempotencyKey(), base.agentId(),
+                Map.of("meterNumber", "123456"));
+
+        service.initiate(command);
+
+        assertThat(biller.lastInput).containsEntry("meterNumber", "123456");
+    }
+
+    @Test
+    void rejectsInvalidCatalogInputBeforeCreatingPaymentOrHoldingFunds() {
+        wallet.available = new BigDecimal("500.00");
+        biller.validationFailure = new IllegalArgumentException("invalid input");
+
+        assertThatThrownBy(() -> service.initiate(fixedCommand("idem-invalid-input", "100.00")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("invalid input");
+
+        assertThat(wallet.holdCalls.get()).isZero();
+        assertThat(repo.findByIdempotencyKey("idem-invalid-input")).isEmpty();
+    }
+
+    @Test
     void failedPaymentReleasesHoldAndRefunds() {
         wallet.available = new BigDecimal("500.00");
         biller.next = BillerPaymentResult.refused("BILLER_DOWN");
@@ -146,6 +173,9 @@ class PaymentServiceTest {
         PaymentResult result = service.initiate(command("idem-1", "350.00"));
 
         assertThat(result.status()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(result.failureCode()).isEqualTo("BILLER_REFUSED");
+        assertThat(result.failureReason()).isEqualTo("The biller declined this payment.");
+        assertThat(result.message()).contains("funds have been returned");
         assertThat(wallet.releaseCalls.get()).isEqualTo(1);
         assertThat(wallet.chargeCalls.get()).isZero();
     }
@@ -509,12 +539,27 @@ class PaymentServiceTest {
         BillerPaymentResult next = BillerPaymentResult.confirmed("EXT");
         AtomicInteger submitCalls = new AtomicInteger();
         BigDecimal lastAmount;
+        Map<String, String> lastInput = Map.of();
+        RuntimeException validationFailure;
+
+        @Override
+        public void validatePayment(UUID billerId, UUID serviceId, BigDecimal amount, Map<String, String> customerInput) {
+            if (validationFailure != null) throw validationFailure;
+        }
 
         @Override
         public BillerPaymentResult submitPayment(UUID billerId, String reference, BigDecimal amount) {
             submitCalls.incrementAndGet();
             lastAmount = amount;
             return next;
+        }
+
+        @Override
+        public BillerPaymentResult submitPayment(
+                UUID billerId, UUID serviceId, String reference, BigDecimal amount,
+                Map<String, String> customerInput) {
+            lastInput = customerInput;
+            return submitPayment(billerId, reference, amount);
         }
     }
 }

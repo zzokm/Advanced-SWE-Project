@@ -4,7 +4,7 @@ package com.paylink.biller.integration;
 public class BillerGatewayException extends RuntimeException {
     private final BillerFailureCode failureCode;
 
-    public BillerGatewayException(BillerFailureCode failureCode, String billerCode, Throwable cause) {
+    public BillerGatewayException(BillerFailureCode failureCode, Throwable cause) {
         super(failureCode.customerMessage(), cause);
         this.failureCode = failureCode;
     }

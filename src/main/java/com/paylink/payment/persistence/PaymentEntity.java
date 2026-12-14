@@ -2,6 +2,7 @@ package com.paylink.payment.persistence;
 
 import com.paylink.payment.domain.PaymentStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,6 +11,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.Map;
 
 /** JPA mapping of the payments table. The domain object stays in {@code payment.domain}. */
 @Entity
@@ -39,6 +41,10 @@ public class PaymentEntity {
     @Column(name = "agent_id")
     private UUID agentId;
 
+    @Convert(converter = CustomerInputConverter.class)
+    @Column(name = "customer_input", nullable = false, columnDefinition = "text")
+    private Map<String, String> customerInput = Map.of();
+
     @Column(name = "bill_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal billAmount;
 
@@ -54,6 +60,9 @@ public class PaymentEntity {
 
     @Column(name = "failure_reason")
     private String failureReason;
+
+    @Column(name = "failure_code")
+    private String failureCode;
 
     @Column(name = "biller_external_ref")
     private String billerExternalRef;
@@ -136,6 +145,12 @@ public class PaymentEntity {
         this.agentId = agentId;
     }
 
+    public Map<String, String> getCustomerInput() { return customerInput; }
+
+    public void setCustomerInput(Map<String, String> customerInput) {
+        this.customerInput = customerInput == null ? Map.of() : Map.copyOf(customerInput);
+    }
+
     public BigDecimal getBillAmount() {
         return billAmount;
     }
@@ -175,6 +190,10 @@ public class PaymentEntity {
     public void setFailureReason(String failureReason) {
         this.failureReason = failureReason;
     }
+
+    public String getFailureCode() { return failureCode; }
+
+    public void setFailureCode(String failureCode) { this.failureCode = failureCode; }
 
     public String getBillerExternalRef() {
         return billerExternalRef;

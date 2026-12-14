@@ -2,6 +2,7 @@ package com.paylink.biller.integration.api;
 
 import com.paylink.biller.integration.BillerNotFoundException;
 import com.paylink.biller.integration.BillerGatewayException;
+import com.paylink.biller.integration.BillerInputValidationException;
 import com.paylink.biller.integration.BillerTimeoutException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -29,5 +30,10 @@ public class BillerExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of(
                 "code", exception.failureCode().name(),
                 "reason", exception.getMessage()));
+    }
+
+    @ExceptionHandler(BillerInputValidationException.class)
+    ResponseEntity<Map<String, String>> invalidInput(BillerInputValidationException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", exception.getMessage()));
     }
 }

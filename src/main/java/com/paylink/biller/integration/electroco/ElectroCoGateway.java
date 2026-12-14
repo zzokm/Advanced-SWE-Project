@@ -79,7 +79,7 @@ public class ElectroCoGateway implements BillerGateway {
         try {
             return mapper.readValue(json, type);
         } catch (java.io.IOException ex) {
-            throw new BillerGatewayException(BillerFailureCode.INVALID_BILLER_RESPONSE, billerCode(), ex);
+            throw new BillerGatewayException(BillerFailureCode.INVALID_BILLER_RESPONSE, ex);
         }
     }
 
@@ -98,16 +98,16 @@ public class ElectroCoGateway implements BillerGateway {
             else builder.GET();
             var response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, billerCode(), null);
+                throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, null);
             }
             return response.body();
         } catch (java.net.http.HttpTimeoutException ex) {
             throw new BillerTimeoutException(billerCode(), ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, billerCode(), ex);
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
         } catch (java.io.IOException ex) {
-            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, billerCode(), ex);
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
         }
     }
 

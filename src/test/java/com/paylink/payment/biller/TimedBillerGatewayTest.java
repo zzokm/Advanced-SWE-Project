@@ -32,7 +32,8 @@ class TimedBillerGatewayTest {
 
             long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
             assertThat(result.status()).isEqualTo(BillerPaymentStatus.TIMEOUT);
-            assertThat(result.reason()).contains("100 ms");
+            assertThat(result.failureCode()).isEqualTo("BILLER_TIMEOUT");
+            assertThat(result.reason()).contains("being checked");
             assertThat(elapsedMillis).isLessThan(1500);
         } finally {
             gateway.destroy();

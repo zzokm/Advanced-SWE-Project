@@ -76,7 +76,7 @@ class ElectroCoGatewayTest {
     @Test
     void gatewayErrorsDoNotExposeProviderResponseText() {
         BillerGatewayException exception = new BillerGatewayException(
-                BillerFailureCode.BILLER_ERROR, "ELECTROCO", new RuntimeException("raw provider body"));
+                BillerFailureCode.BILLER_ERROR, new RuntimeException("raw provider body"));
         assertThat(exception.failureCode()).isEqualTo(BillerFailureCode.BILLER_ERROR);
         assertThat(exception.getMessage()).doesNotContain("raw provider body");
     }

@@ -109,7 +109,7 @@ Consumed by: the Reconciliation worker. Processing the same `settlementId` twice
 
 ## Open points
 
-- **Failure codes.** The provider-neutral list is recorded in `docs/design/biller-failure-codes.md`. The ElectroCo adapter maps a refusal to `BILLER_REFUSED`; payment persistence/event propagation and notification rendering remain follow-up work.
+- **Failure codes.** The provider-neutral list is recorded in `docs/design/biller-failure-codes.md`. The ElectroCo adapter maps a refusal to `BILLER_REFUSED`, and the payment bridge/persistence carries the code and safe reason through API results. Event publication and notification rendering remain follow-up work for the payment and notification owners.
 - **Customer contact details.** `CustomerProfile` exposes only the verification level. Notifications needs the phone number and email, which the `customers` table holds. Needs a read method from the Accounts module (Member A).
 - **Biller name.** `BillerCatalogService.findNameById(UUID)` provides a catalog read by ID, including inactive billers, for notifications resolving an event's `billerId`.
 - **Push messages.** The schema has no push token, so push is a stub in the same way as the SMS provider.

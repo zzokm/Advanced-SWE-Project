@@ -8,6 +8,7 @@ import com.paylink.payment.port.PaymentRepositoryPort;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -41,6 +42,7 @@ class JpaPaymentRepositoryAdapterTest {
         assertThat(byKey.getBillAmount()).isEqualByComparingTo("100.00");
         assertThat(byKey.getFeeAmount()).isEqualByComparingTo("0.00");
         assertThat(byKey.getTotalAmount()).isEqualByComparingTo("100.00");
+        assertThat(byKey.getCustomerInput()).containsEntry("meterNumber", "123456");
         assertThat(byKey.getRetryCount()).isEqualTo(1);
         assertThat(byKey.getNextRetryAt())
                 .isEqualTo(OffsetDateTime.parse("2026-12-10T10:01:00Z"));
@@ -63,6 +65,23 @@ class JpaPaymentRepositoryAdapterTest {
                 .isZero();
     }
 
+    @Test
+    void storesFailureCodeAndReasonAfterTheHeldFundsAreReturned() {
+        Payment payment = payment();
+        payment.transitionTo(PaymentStatus.FUNDS_HELD, "Funds held");
+        payment.transitionTo(PaymentStatus.SENT_TO_BILLER, "Submitted");
+        payment.setFailureCode("BILLER_REFUSED");
+        payment.transitionTo(PaymentStatus.FAILED, "The biller declined this payment.");
+        payment.transitionTo(PaymentStatus.REFUNDED, "Hold released");
+
+        payments.save(payment);
+
+        Payment reloaded = payments.findById(PAYMENT_ID).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(reloaded.getFailureCode()).isEqualTo("BILLER_REFUSED");
+        assertThat(reloaded.getFailureReason()).isEqualTo("The biller declined this payment.");
+    }
+
     private Payment payment() {
         return new Payment(
                 PAYMENT_ID,
@@ -77,6 +96,7 @@ class JpaPaymentRepositoryAdapterTest {
                 new BigDecimal("0.00"),
                 new BigDecimal("100.00"),
                 PaymentStatus.INITIATED,
-                OffsetDateTime.parse("2026-12-10T10:00:00Z"));
+                OffsetDateTime.parse("2026-12-10T10:00:00Z"),
+                Map.of("meterNumber", "123456"));
     }
 }
