@@ -17,6 +17,7 @@ docker compose up -d --build
 ```
 
 The application waits for PostgreSQL, applies Flyway migrations and starts on port `8080`.
+The Compose stack starts the ElectroCo, AquaCo and TopUpNet mock billers with the application, PostgreSQL and RabbitMQ. The current branch includes the AquaCo/TopUpNet mock work; that branch is still pending review and merge.
 
 | URL | Purpose |
 |---|---|
@@ -25,6 +26,14 @@ The application waits for PostgreSQL, applies Flyway migrations and starts on po
 | `http://localhost:8080/swagger-ui.html` | Swagger UI |
 
 Stop the stack with `docker compose down`; add `-v` to also delete the database volume.
+
+After the stack is healthy, run the API/database journey against the seeded ElectroCo mock with Python 3:
+
+```bash
+python scripts/compose_journey.py
+```
+
+The script registers a customer, tops up the wallet, inquires on an electricity bill, pays it through ElectroCo, and checks that the hold is cleared and the balance reflects the charge. CI runs this same journey after Compose health passes.
 
 For local development without Docker, use JDK 21 and a running PostgreSQL, then:
 
@@ -63,9 +72,11 @@ curl -X POST http://localhost:8080/api/v1/payments \
 
 ## Integration mode
 
-Outside Docker Compose, the payment application uses `com.paylink.payment.stub.PlaceholderPortConfiguration` unless `paylink.billers.integration.enabled=true`; the placeholder biller confirms immediately and the placeholder inquiry returns 350.00 EGP. Docker Compose enables the real ElectroCo bridge with `PAYLINK_BILLERS_INTEGRATION_ENABLED=true` and seeds an ElectroCo electricity service plus required meter-number field. This wiring is being reviewed in stacked PRs and is not yet merged to `main`.
+Outside Docker Compose, the payment application uses `com.paylink.payment.stub.PlaceholderPortConfiguration` unless `paylink.billers.integration.enabled=true`; the placeholder biller confirms immediately and the placeholder inquiry returns 350.00 EGP. Docker Compose enables the catalog bridge and seeds ElectroCo, AquaCo and TopUpNet services. ElectroCo's payment path is merged to main; the AquaCo and TopUpNet adapter/mock additions are in a follow-up branch pending review.
 
-For the Compose demo, register/credit a customer, read the ElectroCo and service UUIDs from `GET /api/v1/billers`, then call inquiry and payment with `customerInput`. An inactive or mismatched catalog service, unknown input field, missing required input, invalid pattern, or out-of-range amount is rejected before a wallet hold. `UNKNOWN` retains funds; do not treat a timeout as a failed payment.
+For the Compose demo, read biller/service UUIDs from `GET /api/v1/billers`, then call inquiry and payment with `customerInput`. ElectroCo requires `meterNumber`; AquaCo requires `accountNo` and rejects payment above the due amount; TopUpNet requires `mobileNumber` and uses the requested decimal-string amount for inquiry. An inactive/mismatched service, unknown input field, missing required input, invalid pattern, or out-of-range amount is rejected before a wallet hold. `UNKNOWN` retains funds; do not treat a timeout as a failed payment.
+
+The mock contracts and settlement CSV are documented in [`docs/biller-contract-proposals.md`](docs/biller-contract-proposals.md) and [`docs/design/settlement-file-contract.md`](docs/design/settlement-file-contract.md). TopUpNet's mock can send an HMAC-signed callback, but PayLink's callback receiver/state update is not complete until Joy's idempotent payment operation and Andrew's audit/event convention are integrated. Its accepted payments therefore remain pending in PayLink until that work lands.
 
 ## Design and Requirements
 

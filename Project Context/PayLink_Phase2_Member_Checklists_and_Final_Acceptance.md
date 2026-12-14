@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-14 (Africa/Cairo). `origin/main` is `50c6270`; [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) merged, carrying its catalog/admin work and PR #22's settlement/failure-code work to main. [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) targets `main`; after rebasing on `50c6270`, head `19537db` passed CI #49317300556. The diff against main remains the bridge work only. A teammate review is required before merge; none has been submitted. See the register for current task-level evidence and owners.
+**Status snapshot:** 2026-12-14 (Africa/Cairo). `main` is `1c91e64`; [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) merged and push CI #49321499683 passed. The AquaCo/TopUpNet follow-up and ElectroCo acceptance journey are in the current unmerged branch; its PR/CI evidence is pending. Docker is unavailable locally, so the Compose journey will be verified in PR CI. See the canonical register for each task's blockers and dependency owners.
 
 ## Keeping this checklist current
 
@@ -69,19 +69,19 @@ Owns inquiry/pay orchestration, payment lifecycle, idempotency, retries and frau
 Owns catalog, adapters, three mock billers and TopUpNet callback integration. Requirements include FR-6, FR-7 and FR-14–15. Pattern: Adapter and Factory. TDD feature: ElectroCo adapter/timeout. Hard cases: #3, #6 and #8.
 
 - [x] **Y-PAT-01 — Adapter/Factory pattern note.** Merged in [PR #15](https://github.com/zzokm/Advanced-SWE-Project/pull/15); bridge status and limits are refreshed in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23).
-- [~] **Y-CAT-01 — Active biller list with biller/service UUIDs and required fields (FR-7).** Existing list is merged; [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) adds IDs and tests; rebased head `19537db` passed CI #49317300556, but the work remains unmerged.
+- [x] **Y-CAT-01 — Active biller list with biller/service UUIDs and required fields (FR-7).** IDs and tests merged in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) at `1c91e64`; push CI #49321499683 passed.
 - [x] **Y-ADM-01 — Admin add/edit/enable/disable billers, services and input fields with reason audit (FR-6).** Merged to main in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) at `50c6270`. `X-Admin-Id` remains caller-supplied audit attribution, not authentication.
 - [x] **Y-INT-01 — Catalog admin API/database evidence.** PostgreSQL Testcontainers API/database test merged to main in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); CI #49309459490 passed. Full cross-module journey ownership/evidence remains under U-TEST-01.
-- [~] **Y-BRIDGE-01 — Connect catalog IDs to gateway factory and inquiry/pay/status; validate and persist customer input.** Implemented in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23), targeting main; rebased head `19537db` passed CI #49317300556. Teammate review remains pending.
+- [x] **Y-BRIDGE-01 — Connect catalog IDs to gateway factory and inquiry/pay/status; validate and persist customer input.** Merged in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) at `1c91e64`; Joy's retry-worker query change remains separately open under J-PAY-02.
 - [x] **Y-ELE-01 — ElectroCo v1 adapter/timeout/mock and settlement export.** Adapter/mock merged in [PR #12](https://github.com/zzokm/Advanced-SWE-Project/pull/12); the settlement CSV endpoint from [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) merged to main through [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16).
-- [~] **Y-SETTLE-01 — Daily settlement CSV endpoint and configurable discrepancy rows (FR-26 demo).** ElectroCo endpoint and four Python tests from [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) are merged to main via [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); AquaCo/TopUpNet conformance awaits those mocks.
-- [~] **Y-FAIL-01 — Resolve biller name by UUID and normalize provider errors to stable customer-safe codes (FR-22).** Initial lookup/taxonomy/ElectroCo mapping from [PR #22](https://github.com/zzokm/Advanced-SWE-Project/pull/22) merged to main through [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); Payment API/persistence propagation is in [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23), whose CI passed and review is pending. Andrew review of the code set and other adapters' mappings remain.
-- [ ] **Y-AQUA-01 — AquaCo XML adapter/mock, known errors/refusal and 2–4 second response (hard case #3).** An internal proposal exists, but is not approved.
-- [ ] **Y-TOP-01 — TopUpNet initial request/accepted-response adapter.**
-- [ ] **Y-CB-01 — TopUpNet async adapter/mock and authenticated, duplicate-safe callback (FR-14; hard case #6).**
+- [~] **Y-SETTLE-01 — Daily settlement CSV endpoint and configurable discrepancy rows (FR-26 demo).** ElectroCo endpoint is merged through [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); AquaCo/TopUpNet CSV writers and Python tests are in the follow-up branch and need PR review/CI.
+- [~] **Y-FAIL-01 — Resolve biller name by UUID and normalize provider errors to stable customer-safe codes (FR-22).** Lookup, initial mapping and payment propagation are merged in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16) and [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23). AquaCo refusal mapping is in the follow-up branch; Andrew's review remains open.
+- [~] **Y-AQUA-01 — AquaCo XML adapter/mock, known errors/refusal and 2–4 second response (hard case #3).** Java adapter, safe XML parsing, timeout and refusal tests, Python mock and settlement CSV are in the unmerged follow-up branch. Yehia adopted the mock contract for implementation; team ratification and PR CI remain. No status-query wire contract was added, so unresolved outcomes stay `UNKNOWN`.
+- [~] **Y-TOP-01 — TopUpNet initial request/accepted-response adapter.** Java adapter and mock `POST /api/payments` use the adopted mock contract in the unmerged follow-up branch; tests pass locally. Callback application is still open under Y-CB-01.
+- [~] **Y-CB-01 — TopUpNet async adapter/mock and authenticated, duplicate-safe callback (FR-14; hard case #6).** Mock callback payload signing and duplicate-demo mode are in the follow-up branch. PayLink callback receiver/state application still needs Joy's safe update operation and Andrew's audit/event convention.
 - [ ] **Y-ELE-02 — ElectroCo v2 changed fields, piaster conversion and request signing; report exact changed files.**
 - [ ] **Y-RES-01 — Demonstrate one unavailable biller does not interrupt another's flow.**
-- [ ] **Y-JOURNEY-01 — Register → top-up → inquiry → pay with ElectroCo, API/database evidence.**
+- [~] **Y-JOURNEY-01 — Register → top-up → inquiry → pay with ElectroCo, API/database evidence.** H2/API journey test and Compose smoke runner are in the unmerged branch; local Docker is unavailable, so Compose validation awaits PR CI. The successful happy path does not require J-PAY-02 retries.
 - [ ] **Y-TDD-01 — ElectroCo adapter/timeout TDD evidence.** Verify red/green/cleanup history for [PR #12](https://github.com/zzokm/Advanced-SWE-Project/pull/12); not established by current evidence.
 
 
@@ -103,11 +103,11 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 ## Unassigned or missing ownership
 
 - [ ] **U-DEC-01 — ElectroCo v2 contract decision.** Team/instructor must settle the omitted field/signing rules.
-- [ ] **U-DEC-02 — TopUpNet callback contract decision.** Team/Joy/Andrew must approve payload, auth, validation and duplicate identifier.
+- [~] **U-DEC-02 — TopUpNet callback contract decision.** Yehia adopted the proposal for mock implementation; team/Joy/Andrew ratification remains open.
 - [ ] **U-DEC-03 — FR-27 scope and ownership.** Team/instructor must reconcile requested completed-payment refund with final `Completed` state.
 - [~] **U-DEC-04 — Admin authorization/audit identity decision.** Andrew has an ADR proposal; team review is pending.
-- [~] **U-TEST-01 — Assign cross-module API/database test owner and environment.** Yehia's catalog Testcontainers test is in [PR #16](https://github.com/zzokm/Advanced-SWE-Project/pull/16); the full journey owner remains unassigned.
-- [ ] **U-INT-01 — In-container full API/database acceptance journey.** Owner unassigned unless team assigns it.
+- [~] **U-TEST-01 — Assign cross-module API/database test owner and environment.** Yehia took ownership of the register/top-up/inquire/pay slice per user request; broader cross-module ownership still needs team confirmation.
+- [~] **U-INT-01 — In-container full API/database acceptance journey.** H2/API journey test and Compose smoke runner are in the unmerged branch; Docker is unavailable locally and CI is pending.
 - [ ] **U-FE-01 — Simple web frontend (not CLI).** Owner unassigned.
 - [ ] **U-PERF-01 — Sustained 100 payments/sec measurement.** Owner unassigned.
 - [ ] **U-CI-01 — >70% domain coverage threshold/report.** Owner unassigned.
