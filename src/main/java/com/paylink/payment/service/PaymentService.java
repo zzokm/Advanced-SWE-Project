@@ -15,6 +15,7 @@ import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.FraudCheckPort;
 import com.paylink.payment.port.FraudCheckPort.FraudDecision;
 import com.paylink.payment.port.FraudContext;
+import com.paylink.payment.port.PaymentCompletionListener;
 import com.paylink.payment.port.PaymentLimitPort;
 import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
 import com.paylink.payment.port.PaymentRepositoryPort;
@@ -49,6 +50,7 @@ public class PaymentService {
     private final BillInquiryPort billInquiry;
     private final PaymentLimitPort limits;
     private final Clock clock;
+    private final PaymentCompletionListener completion;
 
     public PaymentService(
             PaymentRepositoryPort payments,
@@ -59,6 +61,20 @@ public class PaymentService {
             BillInquiryPort billInquiry,
             PaymentLimitPort limits,
             Clock clock) {
+        this(payments, wallet, fraud, fees, billerGateway, billInquiry, limits, clock, payment -> {});
+    }
+
+    public PaymentService(
+            PaymentRepositoryPort payments,
+            WalletOperations wallet,
+            FraudCheckPort fraud,
+            FeeCalculationPort fees,
+            BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
+            Clock clock,
+            PaymentCompletionListener completion) {
+        this.completion = Objects.requireNonNull(completion, "completion");
         this.payments = Objects.requireNonNull(payments, "payments");
         this.wallet = Objects.requireNonNull(wallet, "wallet");
         this.fraud = Objects.requireNonNull(fraud, "fraud");
@@ -206,7 +222,16 @@ public class PaymentService {
             default -> throw new IllegalArgumentException("Unsupported biller result: " + result.status());
         }
 
-        return toResult(payments.save(payment), messageFor(payment));
+        Payment saved = payments.save(payment);
+        if (saved.getStatus() == PaymentStatus.COMPLETED) {
+            try {
+                completion.onCompleted(saved);
+            } catch (RuntimeException e) {
+                // The customer has paid: keep the payment completed and report the problem.
+                log.error("Fee accounting failed for payment {}", saved.getId(), e);
+            }
+        }
+        return toResult(saved, messageFor(saved));
     }
 
     private String messageFor(Payment payment) {

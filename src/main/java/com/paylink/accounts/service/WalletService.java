@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WalletService implements WalletOperations {
 
     private static final Set<EntryType> CREDIT_TYPES =
-            Set.of(EntryType.TOP_UP, EntryType.REFUND, EntryType.COMMISSION_CREDIT);
+            Set.of(EntryType.TOP_UP, EntryType.REFUND, EntryType.COMMISSION_CREDIT, EntryType.FEE_INCOME);
     private static final String ACTOR_TYPE = "SYSTEM";
     private static final String ACTOR_ID = "wallet-service";
 
