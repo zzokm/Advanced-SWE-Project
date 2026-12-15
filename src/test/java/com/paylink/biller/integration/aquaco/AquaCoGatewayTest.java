@@ -52,6 +52,37 @@ class AquaCoGatewayTest {
     }
 
     @Test
+    void requiresTransactionNumberForSuccessfulPayment() throws Exception {
+        for (String transaction : new String[] {"", "<TransactionNo>  </TransactionNo>"}) {
+            HttpServer server = server(exchange -> respond(exchange,
+                    "<PaymentResponse><ResultCode>00</ResultCode>" + transaction + "</PaymentResponse>"));
+            try {
+                assertThatThrownBy(() -> gateway(server, Duration.ofSeconds(2)).pay(
+                        "PAY-123", new BigDecimal("250.00"), Map.of("accountNo", "ACC-1")))
+                        .isInstanceOf(BillerGatewayException.class)
+                        .satisfies(error -> assertThat(((BillerGatewayException) error).failureCode())
+                                .isEqualTo(BillerFailureCode.INVALID_BILLER_RESPONSE));
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    @Test
+    void completesPaymentWithTransactionNumber() throws Exception {
+        HttpServer server = server(exchange -> respond(exchange,
+                "<PaymentResponse><ResultCode>00</ResultCode><TransactionNo>AQUA-1</TransactionNo></PaymentResponse>"));
+        try {
+            var result = gateway(server, Duration.ofSeconds(2)).pay(
+                    "PAY-123", new BigDecimal("250.00"), Map.of("accountNo", "ACC-1"));
+            assertThat(result.status()).isEqualTo(BillerGateway.PaymentStatus.COMPLETED);
+            assertThat(result.externalReference()).isEqualTo("AQUA-1");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void malformedXmlBecomesAStableInvalidResponse() throws Exception {
         HttpServer server = server(exchange -> respond(exchange, "<not-xml"));
         try {

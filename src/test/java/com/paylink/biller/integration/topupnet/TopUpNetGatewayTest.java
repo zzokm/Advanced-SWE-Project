@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paylink.biller.integration.BillerFailureCode;
+import com.paylink.biller.integration.BillerGatewayException;
 import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
@@ -61,6 +63,47 @@ class TopUpNetGatewayTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void requiresExactlyHttp202ForAcceptance() throws Exception {
+        for (int status : new int[] {200, 201, 203, 500}) {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/api/payments", exchange -> respond(exchange, status,
+                    "{\"status\":\"ACCEPTED\",\"providerReference\":\"TOPUP-1\"}"));
+            server.start();
+            try {
+                assertThatThrownBy(() -> gateway(server).pay(
+                        "PAY-123", new BigDecimal("50.00"), Map.of("mobileNumber", "01012345678")))
+                        .isInstanceOf(BillerGatewayException.class)
+                        .satisfies(error -> assertThat(((BillerGatewayException) error).failureCode())
+                                .isEqualTo(BillerFailureCode.BILLER_ERROR));
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    @Test
+    void distinguishesTransportFailureFromInvalidJson() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/payments", exchange -> respond(exchange, 202, "{invalid"));
+        server.start();
+        var gateway = gateway(server);
+        try {
+            assertThatThrownBy(() -> gateway.pay(
+                    "PAY-123", new BigDecimal("50.00"), Map.of("mobileNumber", "01012345678")))
+                    .isInstanceOf(BillerGatewayException.class)
+                    .satisfies(error -> assertThat(((BillerGatewayException) error).failureCode())
+                            .isEqualTo(BillerFailureCode.INVALID_BILLER_RESPONSE));
+        } finally {
+            server.stop(0);
+        }
+        assertThatThrownBy(() -> gateway.pay(
+                "PAY-123", new BigDecimal("50.00"), Map.of("mobileNumber", "01012345678")))
+                .isInstanceOf(BillerGatewayException.class)
+                .satisfies(error -> assertThat(((BillerGatewayException) error).failureCode())
+                        .isEqualTo(BillerFailureCode.BILLER_ERROR));
     }
 
     private static TopUpNetGateway gateway(HttpServer server) {

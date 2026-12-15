@@ -52,33 +52,44 @@ public class TopUpNetGateway implements BillerGateway {
 
     @Override
     public PaymentResult pay(String paymentReference, BigDecimal amount, Map<String, String> customerInput) {
+        String body;
         try {
-            String body = mapper.writeValueAsString(new PaymentRequest(
+            body = mapper.writeValueAsString(new PaymentRequest(
                     paymentReference, required(customerInput, "mobileNumber"), amount.setScale(2).toPlainString()));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
+        }
+        HttpResponse<String> response;
+        try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(properties.baseUrl() + "/api/payments"))
                     .timeout(timeout())
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, null);
-            }
-            AcceptedResponse accepted = mapper.readValue(response.body(), AcceptedResponse.class);
-            if (accepted.status() == null || !"ACCEPTED".equals(accepted.status().toUpperCase(Locale.ROOT))
-                    || accepted.providerReference() == null || accepted.providerReference().isBlank()) {
-                throw new BillerGatewayException(BillerFailureCode.INVALID_BILLER_RESPONSE, null);
-            }
-            return new PaymentResult(billerCode(), paymentReference, PaymentStatus.ACCEPTED,
-                    accepted.providerReference(), null, null);
+            response = client.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (java.net.http.HttpTimeoutException ex) {
             throw new BillerTimeoutException(billerCode(), ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
         } catch (java.io.IOException ex) {
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
+        }
+        if (response.statusCode() != 202) {
+            throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, null);
+        }
+        AcceptedResponse accepted;
+        try {
+            accepted = mapper.readValue(response.body(), AcceptedResponse.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
             throw new BillerGatewayException(BillerFailureCode.INVALID_BILLER_RESPONSE, ex);
         }
+        if (accepted == null || accepted.status() == null || !"ACCEPTED".equals(accepted.status().toUpperCase(Locale.ROOT))
+                || accepted.providerReference() == null || accepted.providerReference().isBlank()) {
+            throw new BillerGatewayException(BillerFailureCode.INVALID_BILLER_RESPONSE, null);
+        }
+        return new PaymentResult(billerCode(), paymentReference, PaymentStatus.ACCEPTED,
+                accepted.providerReference(), null, null);
     }
 
     /** Final state is delivered by the signed callback; no status-query route is in the contract. */

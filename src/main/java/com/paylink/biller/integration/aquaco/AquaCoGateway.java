@@ -55,7 +55,7 @@ public class AquaCoGateway implements BillerGateway {
         String externalReference = optionalText(response, "TransactionNo");
         if ("00".equals(resultCode)) {
             return new PaymentResult(billerCode(), paymentReference, PaymentStatus.COMPLETED,
-                    externalReference, null, null);
+                    text(response, "TransactionNo"), null, null);
         }
         if ("12".equals(resultCode)) {
             return new PaymentResult(billerCode(), paymentReference, PaymentStatus.FAILED,
