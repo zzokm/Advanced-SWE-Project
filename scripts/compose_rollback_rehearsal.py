@@ -49,6 +49,9 @@ def compose_up(extra_files: list[Path], env: dict[str, str]) -> None:
 
 
 def main() -> None:
+    if not wait_for_health("healthy", 90):
+        raise RuntimeError("Expected the running app container to become healthy before starting rollback")
+
     original_health = health_status()
     if original_health != "healthy":
         raise RuntimeError(f"Expected the running app container to be healthy, got {original_health!r}")
