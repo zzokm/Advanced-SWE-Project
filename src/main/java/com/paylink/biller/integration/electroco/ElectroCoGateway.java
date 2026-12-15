@@ -97,6 +97,9 @@ public class ElectroCoGateway implements BillerGateway {
             if ("POST".equals(method)) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
             else builder.GET();
             var response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 408 || response.statusCode() == 504) {
+                throw new BillerTimeoutException(billerCode(), null);
+            }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, null);
             }
