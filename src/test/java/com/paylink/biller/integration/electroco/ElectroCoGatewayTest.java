@@ -101,18 +101,12 @@ class ElectroCoGatewayTest {
 
     @Test
     void gatewayTimeoutResponseMapsToBillerTimeoutException() throws Exception {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/inquiries", exchange -> {
-            exchange.sendResponseHeaders(504, -1);
-            exchange.close();
-        });
-        server.start();
-        try {
-            assertThatThrownBy(() -> gateway(server, Duration.ofSeconds(2)).inquire(Map.of("meterNumber", "M-1")))
-                    .isInstanceOf(BillerTimeoutException.class);
-        } finally {
-            server.stop(0);
-        }
+        assertTimeoutStatus(504);
+    }
+
+    @Test
+    void requestTimeoutResponseMapsToBillerTimeoutException() throws Exception {
+        assertTimeoutStatus(408);
     }
 
     @Test
@@ -127,5 +121,20 @@ class ElectroCoGatewayTest {
         return new ElectroCoGateway(RestClient.builder(),
                 new ElectroCoProperties(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), timeout),
                 new ObjectMapper());
+    }
+
+    private static void assertTimeoutStatus(int statusCode) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/inquiries", exchange -> {
+            exchange.sendResponseHeaders(statusCode, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            assertThatThrownBy(() -> gateway(server, Duration.ofSeconds(2)).inquire(Map.of("meterNumber", "M-1")))
+                    .isInstanceOf(BillerTimeoutException.class);
+        } finally {
+            server.stop(0);
+        }
     }
 }
