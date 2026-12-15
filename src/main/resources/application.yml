@@ -26,6 +26,11 @@ spring:
     listener:
       simple:
         default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
 
 server:
   port: 8080
@@ -41,6 +46,11 @@ paylink:
     topupnet:
       base-url: ${TOPUPNET_BASE_URL:http://localhost:8093}
       timeout: ${TOPUPNET_TIMEOUT:10s}
+  notifications:
+    max-retries: 3
+    retry-delay: 2s
+    failure-reasons:
+      default: The biller could not process your payment.
 
 management:
   endpoints:
