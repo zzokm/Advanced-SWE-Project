@@ -21,41 +21,66 @@ public class RabbitEventConfig {
 
     public static final String EXCHANGE = "paylink.events";
     public static final String DEAD_LETTER_EXCHANGE = "paylink.events.dlx";
+
     public static final String NOTIFICATIONS_QUEUE = "notifications.payment-events";
     public static final String NOTIFICATIONS_DEAD_LETTER_QUEUE =
             "notifications.payment-events.dlq";
     public static final String PAYMENT_EVENTS_ROUTING_KEY = "payment.*";
 
+    public static final String RECONCILIATION_QUEUE = "reconciliation.settlement-received";
+    public static final String RECONCILIATION_DEAD_LETTER_QUEUE =
+            "reconciliation.settlement-received.dlq";
+    public static final String SETTLEMENT_RECEIVED_ROUTING_KEY = "settlement.received";
+
     /**
      * Exchange, queues and bindings. A message that a consumer keeps rejecting is moved to the
-     * dead-letter queue instead of blocking the queue.
+     * dead-letter queue of its own consumer instead of blocking the queue.
      */
     @Bean
     public Declarables eventTopology() {
         TopicExchange events = new TopicExchange(EXCHANGE, true, false);
         DirectExchange deadLetters = new DirectExchange(DEAD_LETTER_EXCHANGE, true, false);
 
-        Queue notifications =
-                QueueBuilder.durable(NOTIFICATIONS_QUEUE)
-                        .deadLetterExchange(DEAD_LETTER_EXCHANGE)
-                        .deadLetterRoutingKey(NOTIFICATIONS_DEAD_LETTER_QUEUE)
-                        .build();
+        Queue notifications = queueWithDeadLetters(NOTIFICATIONS_QUEUE, NOTIFICATIONS_DEAD_LETTER_QUEUE);
         Queue notificationsDeadLetters = QueueBuilder.durable(NOTIFICATIONS_DEAD_LETTER_QUEUE).build();
+        Queue reconciliation =
+                queueWithDeadLetters(RECONCILIATION_QUEUE, RECONCILIATION_DEAD_LETTER_QUEUE);
+        Queue reconciliationDeadLetters =
+                QueueBuilder.durable(RECONCILIATION_DEAD_LETTER_QUEUE).build();
 
         Binding paymentEvents =
                 BindingBuilder.bind(notifications).to(events).with(PAYMENT_EVENTS_ROUTING_KEY);
-        Binding deadLetterBinding =
+        Binding notificationsDeadLetterBinding =
                 BindingBuilder.bind(notificationsDeadLetters)
                         .to(deadLetters)
                         .with(NOTIFICATIONS_DEAD_LETTER_QUEUE);
+        Binding settlementEvents =
+                BindingBuilder.bind(reconciliation)
+                        .to(events)
+                        .with(SETTLEMENT_RECEIVED_ROUTING_KEY);
+        Binding reconciliationDeadLetterBinding =
+                BindingBuilder.bind(reconciliationDeadLetters)
+                        .to(deadLetters)
+                        .with(RECONCILIATION_DEAD_LETTER_QUEUE);
 
         return new Declarables(
                 events,
                 deadLetters,
                 notifications,
                 notificationsDeadLetters,
+                reconciliation,
+                reconciliationDeadLetters,
                 paymentEvents,
-                deadLetterBinding);
+                notificationsDeadLetterBinding,
+                settlementEvents,
+                reconciliationDeadLetterBinding);
+    }
+
+    private static Queue queueWithDeadLetters(String name, String deadLetterQueue) {
+        return QueueBuilder.durable(name)
+                .deadLetterExchange(DEAD_LETTER_EXCHANGE)
+                .deadLetterRoutingKey(deadLetterQueue)
+                .build();
     }
 
     /**
