@@ -100,6 +100,22 @@ class ElectroCoGatewayTest {
     }
 
     @Test
+    void gatewayTimeoutResponseMapsToBillerTimeoutException() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/inquiries", exchange -> {
+            exchange.sendResponseHeaders(504, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            assertThatThrownBy(() -> gateway(server, Duration.ofSeconds(2)).inquire(Map.of("meterNumber", "M-1")))
+                    .isInstanceOf(BillerTimeoutException.class);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void gatewayErrorsDoNotExposeProviderResponseText() {
         BillerGatewayException exception = new BillerGatewayException(
                 BillerFailureCode.BILLER_ERROR, new RuntimeException("raw provider body"));
