@@ -41,7 +41,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build Docker Image
-        run: docker build -t paylink-backend:ci .
+        run: docker build -t paylink-backend:local .
 
       - name: Verify Docker Compose Startup & Healthcheck
         run: |
@@ -60,6 +60,9 @@ jobs:
 
       - name: Verify Register, Top-Up, Inquiry and ElectroCo Payment Journey
         run: python scripts/compose_journey.py
+
+      - name: Verify application image rollback and health recovery
+        run: python scripts/compose_rollback_rehearsal.py
 
       - name: Teardown Docker Compose
         if: always()
