@@ -39,6 +39,8 @@ PAY-3f2c9a1e-7b44-4d0e-9a53-1c2f8e6d5b10,ELEC-PAY-PAY-3f2c9a1e-7b44-4d0e-9a53-1c
 - A file is **malformed** if any row has a missing column, an amount that is not a 2-place decimal, or an unparseable `paid_at`. The whole file is then rejected, the error is reported, and no payment is changed (FR-26, criterion 6).
 - A header-only file counts as **empty** and is rejected the same way (FR-26, criterion 6).
 - A biller and day pair is unique. Processing the same file again produces the same report and changes no payment twice (FR-26, criterion 7).
+- A payment listed twice makes the file malformed.
+
 
 ## Delivery
 
@@ -51,6 +53,8 @@ GET /api/settlements/<YYYY-MM-DD>
 Response: `200` with `Content-Type: text/csv` and the file body described above. The nightly reconciliation job calls this endpoint for each active biller.
 
 PayLink also needs a support endpoint to import a file manually, for tests and demos. Its path is not fixed by this contract and will be defined in the OpenAPI document under the `/api/v1` base path.
+
+Returns 202 with the settlement id, and the report id once the file has been compared
 
 ## How Reconciliation uses the file
 
