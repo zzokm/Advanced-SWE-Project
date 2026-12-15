@@ -65,7 +65,7 @@ class BillerAdministrationServiceIntegrationTest {
                                         .content(
                                                 objectMapper.writeValueAsString(
                                                         new CreateBillerRequest(
-                                                                "AQUACO", "AquaCo", "SOAP_XML"))))
+                                                                "TESTWATER", "AquaCo Test Biller", "SOAP_XML"))))
                         .andExpect(status().isCreated())
                         .andReturn();
         BillerAdminView biller =

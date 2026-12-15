@@ -1,6 +1,7 @@
 package com.paylink.biller.integration.electroco;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paylink.biller.integration.BillerFailureCode;
@@ -71,6 +72,31 @@ class ElectroCoGatewayTest {
         BillerTimeoutException exception = new BillerTimeoutException("ELECTROCO", new RuntimeException());
         assertThat(exception.failureCode()).isEqualTo(BillerFailureCode.BILLER_TIMEOUT);
         assertThat(exception.getMessage()).contains("being checked");
+    }
+
+    @Test
+    void realHttpRequestTimeoutMapsToBillerTimeoutException() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/inquiries", exchange -> {
+            try {
+                Thread.sleep(250);
+                byte[] body = "{\"billerReference\":\"ELEC-1\",\"amount\":\"350.00\",\"currency\":\"EGP\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            assertThatThrownBy(() -> gateway(server, Duration.ofMillis(50)).inquire(Map.of("meterNumber", "M-1")))
+                    .isInstanceOf(BillerTimeoutException.class);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
