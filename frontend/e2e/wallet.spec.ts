@@ -117,7 +117,7 @@ test("register, top up, pay, refresh status and revisit activity", async ({
   await page.getByRole("button", { name: "Top up", exact: true }).click();
   await page.getByLabel("Amount (EGP)").fill("500.00");
   await page.getByRole("button", { name: "Confirm top-up" }).click();
-  await expect(page.getByText("500.00 EGP")).toBeVisible();
+  await expect(page.getByText("500.00 EGP", { exact: true })).toBeVisible();
   await quote(page);
   await page.getByRole("button", { name: "Confirm payment" }).click();
   await expect(page.getByText("PAY-TEST")).toBeVisible();
@@ -159,7 +159,9 @@ for (const [status, text] of [
     await register(page);
     await quote(page);
     await page.getByRole("button", { name: "Confirm payment" }).click();
-    await expect(page.getByText(text, { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText(text, { exact: false }),
+    ).toBeVisible();
   });
 }
 test("preview is isolated, theme persists, and the shell has no document scroll", async ({

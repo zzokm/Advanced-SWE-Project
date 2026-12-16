@@ -839,6 +839,18 @@ h3 {
   justify-content: space-between;
   gap: 10px;
 }
+.paylink-toast {
+  background: var(--pane) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+}
+.paylink-toast-title {
+  color: var(--text) !important;
+  font-weight: 640;
+}
+.paylink-toast-desc {
+  color: var(--muted) !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .shell,
   .sidebar,
