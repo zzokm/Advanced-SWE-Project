@@ -2,6 +2,13 @@ package com.paylink.payment.service;
 
 import com.paylink.accounts.api.HoldResult;
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.audit.api.AuditEntry;
+import com.paylink.audit.api.AuditPort;
+import com.paylink.common.events.EventEnvelope;
+import com.paylink.common.events.EventNames;
+import com.paylink.common.events.EventPublisher;
+import com.paylink.common.events.PaymentCompletedPayload;
+import com.paylink.common.events.PaymentFailedPayload;
 import com.paylink.payment.api.BillInquiryCommand;
 import com.paylink.payment.api.BillInquiryResult;
 import com.paylink.payment.api.PaymentCommand;
@@ -49,6 +56,8 @@ public class PaymentService {
     private final BillInquiryPort billInquiry;
     private final PaymentLimitPort limits;
     private final Clock clock;
+    private final EventPublisher events;
+    private final AuditPort audit;
 
     public PaymentService(
             PaymentRepositoryPort payments,
@@ -59,6 +68,30 @@ public class PaymentService {
             BillInquiryPort billInquiry,
             PaymentLimitPort limits,
             Clock clock) {
+        this(
+                payments,
+                wallet,
+                fraud,
+                fees,
+                billerGateway,
+                billInquiry,
+                limits,
+                clock,
+                event -> {},
+                entry -> {});
+    }
+
+    public PaymentService(
+            PaymentRepositoryPort payments,
+            WalletOperations wallet,
+            FraudCheckPort fraud,
+            FeeCalculationPort fees,
+            BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
+            Clock clock,
+            EventPublisher events,
+            AuditPort audit) {
         this.payments = Objects.requireNonNull(payments, "payments");
         this.wallet = Objects.requireNonNull(wallet, "wallet");
         this.fraud = Objects.requireNonNull(fraud, "fraud");
@@ -67,6 +100,8 @@ public class PaymentService {
         this.billInquiry = Objects.requireNonNull(billInquiry, "billInquiry");
         this.limits = Objects.requireNonNull(limits, "limits");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.events = Objects.requireNonNull(events, "events");
+        this.audit = Objects.requireNonNull(audit, "audit");
     }
 
     public PaymentResult initiate(PaymentCommand command) {
@@ -126,13 +161,21 @@ public class PaymentService {
                                 total));
         if (!decision.allowed()) {
             payment.transitionTo(PaymentStatus.REJECTED, decision.reason());
-            return toResult(payments.save(payment), decision.reason());
+            Payment saved = payments.save(payment);
+            audit.record(
+                    AuditEntry.byCurrentActor(
+                            "PAYMENT_REJECTED", "PAYMENT", saved.getId(), decision.reason()));
+            return toResult(saved, decision.reason());
         }
 
         HoldResult holdResult = wallet.hold(command.walletId(), payment.getId(), total);
         if (holdResult == HoldResult.INSUFFICIENT_FUNDS) {
             payment.transitionTo(PaymentStatus.REJECTED, "INSUFFICIENT_FUNDS");
-            return toResult(payments.save(payment), "Insufficient funds");
+            Payment saved = payments.save(payment);
+            audit.record(
+                    AuditEntry.byCurrentActor(
+                            "PAYMENT_REJECTED", "PAYMENT", saved.getId(), "INSUFFICIENT_FUNDS"));
+            return toResult(saved, "Insufficient funds");
         }
 
         payment.transitionTo(PaymentStatus.FUNDS_HELD, "Funds held");
@@ -187,6 +230,8 @@ public class PaymentService {
             return toResult(payment, "Payment already final");
         }
 
+        boolean transitionedToCompleted = false;
+        boolean transitionedToFailed = false;
         switch (result.status()) {
             case CONFIRMED -> {
                 if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER || payment.getStatus() == PaymentStatus.UNKNOWN) {
@@ -194,6 +239,7 @@ public class PaymentService {
                     payment.markBillerExternalRef(result.externalReference());
                     payment.clearRetry();
                     payment.transitionTo(PaymentStatus.COMPLETED, "Biller confirmed");
+                    transitionedToCompleted = true;
                 }
             }
             case REFUSED -> {
@@ -204,6 +250,7 @@ public class PaymentService {
                     payment.transitionTo(PaymentStatus.FAILED,
                             safeFailureReason(failureCode, result.reason()));
                     refundFailedPayment(payment);
+                    transitionedToFailed = true;
                 }
             }
             case TIMEOUT -> {
@@ -217,7 +264,22 @@ public class PaymentService {
             default -> throw new IllegalArgumentException("Unsupported biller result: " + result.status());
         }
 
-        return toResult(payments.save(payment), messageFor(payment));
+        Payment saved = payments.save(payment);
+        if (transitionedToCompleted) {
+            audit.record(
+                    AuditEntry.byCurrentActor(
+                            "PAYMENT_COMPLETED", "PAYMENT", saved.getId(), "Biller confirmed"));
+            publishCompleted(saved, "BILLER");
+        } else if (transitionedToFailed) {
+            audit.record(
+                    AuditEntry.byCurrentActor(
+                            "PAYMENT_FAILED_REFUNDED",
+                            "PAYMENT",
+                            saved.getId(),
+                            saved.getFailureReason()));
+            publishFailed(saved, "BILLER");
+        }
+        return toResult(saved, messageFor(saved));
     }
 
     private String messageFor(Payment payment) {
@@ -285,9 +347,60 @@ public class PaymentService {
             throw new IllegalStateException("Only UNKNOWN payments can be marked failed by reconciliation");
         }
         payment.clearRetry();
-        payment.transitionTo(PaymentStatus.FAILED, reason == null ? "Reconciliation: no payment at biller" : reason);
+        String effectiveReason = reason == null ? "Reconciliation: no payment at biller" : reason;
+        payment.transitionTo(PaymentStatus.FAILED, effectiveReason);
         refundFailedPayment(payment);
-        return toResult(payments.save(payment), "Unknown payment failed and refunded");
+        Payment saved = payments.save(payment);
+        audit.record(
+                AuditEntry.byCurrentActor(
+                        "PAYMENT_MARKED_FAILED", "PAYMENT", saved.getId(), effectiveReason));
+        publishFailed(saved, "RECONCILIATION");
+        return toResult(saved, "Unknown payment failed and refunded");
+    }
+
+    private void publishCompleted(Payment payment, String resolvedBy) {
+        events.publish(
+                EventEnvelope.of(
+                        EventNames.PAYMENT_COMPLETED,
+                        new PaymentCompletedPayload(
+                                payment.getId(),
+                                payment.getReference(),
+                                payment.getCustomerId(),
+                                payment.getWalletId(),
+                                payment.getAgentId(),
+                                payment.getBillerId(),
+                                payment.getServiceId(),
+                                formatMoney(payment.getBillAmount()),
+                                formatMoney(payment.getFeeAmount()),
+                                formatMoney(payment.getTotalAmount()),
+                                payment.getBillerExternalRef(),
+                                resolvedBy,
+                                OffsetDateTime.now(clock))));
+    }
+
+    private void publishFailed(Payment payment, String resolvedBy) {
+        events.publish(
+                EventEnvelope.of(
+                        EventNames.PAYMENT_FAILED,
+                        new PaymentFailedPayload(
+                                payment.getId(),
+                                payment.getReference(),
+                                payment.getCustomerId(),
+                                payment.getWalletId(),
+                                payment.getAgentId(),
+                                payment.getBillerId(),
+                                payment.getServiceId(),
+                                formatMoney(payment.getBillAmount()),
+                                formatMoney(payment.getFeeAmount()),
+                                formatMoney(payment.getTotalAmount()),
+                                payment.getFailureCode(),
+                                payment.getFailureReason(),
+                                resolvedBy,
+                                OffsetDateTime.now(clock))));
+    }
+
+    private static String formatMoney(BigDecimal amount) {
+        return amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
     public PaymentResult getById(UUID paymentId) {
