@@ -30,7 +30,7 @@ Critique (draft: edit this into your own words before submitting):
 - Kept: events through a broker, publishing only after the transaction commits (done once in `RabbitEventPublisher` so no caller can forget), and a unique key on payment, event and channel so a duplicate event sends nothing twice.
 - Weakness: a broker failure after the commit is logged and the event is lost. This is accepted because reconciliation works from the database (ADR-002).
 - Weakness: the retry waits inside the consumer thread. This is fine at this scale. A production system would use delayed retry queues.
-- Limitation: contact details and biller names are placeholders until the Accounts and Biller Catalog modules provide them.
+- Note: recipient contact lookup (`CustomerRecipientContactAdapter`) and biller name lookup (`CatalogBillerNameAdapter`) are wired to the Accounts and Biller Catalog modules. Payment-side lifecycle event publication (`PaymentService` calling `EventPublisher`) is tracked separately under `A-EVT-01`.
 
 ## Final code
 - `src/main/java/com/paylink/common/events/EventPublisher.java` - the subject side port: announces an event.
