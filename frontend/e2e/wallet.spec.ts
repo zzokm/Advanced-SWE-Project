@@ -1,0 +1,229 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const account = {
+  customerId: "customer",
+  walletId: "wallet",
+  verificationLevel: "BASIC",
+};
+async function fixtures(page: Page, status = "COMPLETED") {
+  let funded = false,
+    payRequests = 0;
+  const submissions: { key: string | undefined; body: string | null }[] = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    if (path.endsWith("/customers")) return route.fulfill({ json: account });
+    if (path.endsWith("/balance"))
+      return route.fulfill({
+        json: { available: funded ? "500.00" : "0.00", held: "0.00" },
+      });
+    if (path.endsWith("/transactions")) return route.fulfill({ json: [] });
+    if (path.endsWith("/top-ups")) {
+      funded = true;
+      return route.fulfill({ json: { available: "500.00", held: "0.00" } });
+    }
+    if (path.endsWith("/billers"))
+      return route.fulfill({
+        json: [
+          {
+            id: "e",
+            code: "ELECTROCO",
+            name: "ElectroCo",
+            active: true,
+            services: [
+              {
+                id: "s",
+                name: "Electricity bill",
+                requiredInputFields: [
+                  {
+                    name: "meterNumber",
+                    label: "Meter number",
+                    required: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    if (path.endsWith("/inquiry"))
+      return route.fulfill({
+        json: {
+          billAmount: 350,
+          feeAmount: 5,
+          totalAmount: 355,
+          remainingDailyLimit: 645,
+        },
+      });
+    if (path.endsWith("/payments")) {
+      submissions.push({
+        key: req.headers()["idempotency-key"],
+        body: req.postData(),
+      });
+      if (status === "RETRY" && payRequests++ === 0) return route.abort();
+      if (status === "INSUFFICIENT")
+        return route.fulfill({
+          status: 422,
+          json: { detail: "Insufficient funds" },
+        });
+    }
+    if (path.includes("/payments"))
+      return route.fulfill({
+        json: {
+          paymentId: "p1",
+          reference: "PAY-TEST",
+          status: status === "RETRY" ? "COMPLETED" : status,
+          totalAmount: 355,
+          failureReason:
+            status === "FAILED" ? "The biller declined the payment." : null,
+        },
+      });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  return submissions;
+}
+async function register(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("Full name").fill("Demo Customer");
+  await page.getByLabel("Mobile number").fill("01112345678");
+  await page.getByRole("button", { name: "Create wallet" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Wallet", exact: true }),
+  ).toBeVisible();
+}
+async function quote(page: Page) {
+  await page
+    .locator(".balance")
+    .getByRole("button", { name: "Pay bill" })
+    .click();
+  await page
+    .getByLabel("Biller", { exact: true })
+    .selectOption({ label: "ElectroCo" });
+  await page
+    .getByLabel("Service", { exact: true })
+    .selectOption({ label: "Electricity bill" });
+  await page.getByLabel("Meter number").fill("123456");
+  await page.getByRole("button", { name: "Check bill" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Review payment" }),
+  ).toBeVisible();
+}
+test("register, top up, pay, refresh status and revisit activity", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await register(page);
+  await page.getByRole("button", { name: "Top up", exact: true }).click();
+  await page.getByLabel("Amount (EGP)").fill("500.00");
+  await page.getByRole("button", { name: "Confirm top-up" }).click();
+  await expect(page.getByText("500.00 EGP")).toBeVisible();
+  await quote(page);
+  await page.getByRole("button", { name: "Confirm payment" }).click();
+  await expect(page.getByText("PAY-TEST")).toBeVisible();
+  await page.getByRole("button", { name: "Refresh status" }).click();
+  await expect(page.getByRole("heading", { name: "Completed" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("PAY-TEST")).toBeVisible();
+  const mobileMenu = page.getByRole("button", { name: "Open navigation" });
+  if (await mobileMenu.isVisible()) await mobileMenu.click();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Transactions" }),
+  ).toBeVisible();
+});
+test("lost payment response keeps the same idempotency key and body after reload", async ({
+  page,
+}) => {
+  const submissions = await fixtures(page, "RETRY");
+  await register(page);
+  await quote(page);
+  await page.getByRole("button", { name: "Confirm payment" }).click();
+  await expect(
+    page.getByRole("button", { name: "Retry payment" }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Retry payment" }).click();
+  await expect(page.getByText("PAY-TEST")).toBeVisible();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0].key).toBeTruthy();
+  expect(submissions[0]).toEqual(submissions[1]);
+});
+for (const [status, text] of [
+  ["FAILED", "The biller declined the payment."],
+  ["UNKNOWN", "Funds remain held."],
+  ["INSUFFICIENT", "Insufficient funds"],
+]) {
+  test("shows " + status + " safely", async ({ page }) => {
+    await fixtures(page, status);
+    await register(page);
+    await quote(page);
+    await page.getByRole("button", { name: "Confirm payment" }).click();
+    await expect(page.getByText(text, { exact: false })).toBeVisible();
+  });
+}
+test("preview is isolated, theme persists, and the shell has no document scroll", async ({
+  page,
+}, info) => {
+  await page.route("**/api/v1/**", () => {
+    throw new Error("Preview must never call the live API");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a sample wallet" }).click();
+  await expect(page.getByText("Sample data")).toBeVisible();
+  await page.getByRole("button", { name: "Toggle light or dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  if (info.project.name.startsWith("phone")) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+  } else {
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(page.locator(".shell")).toHaveClass(/collapsed/);
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    ),
+  ).toBe(true);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await page.setViewportSize({
+    width: info.project.name.startsWith("phone") ? 390 : 1440,
+    height: 540,
+  });
+  const toolbar = await page.locator(".toolbar").boundingBox();
+  await page
+    .locator(".pane")
+    .evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  expect(
+    await page.locator(".pane").evaluate((element) => element.scrollTop),
+  ).toBeGreaterThan(0);
+  expect(await page.locator(".toolbar").boundingBox()).toEqual(toolbar);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.locator(".pane").evaluate((element) => element.scrollTo(0, 0));
+  await page.setViewportSize({width:info.project.name.startsWith("phone")?390:1440,height:900});
+  await page.screenshot({
+    path: info.outputPath("wallet-light.png"),
+    fullPage: true,
+  });
+  await page
+    .locator(".balance")
+    .getByRole("button", { name: "Pay bill" })
+    .click();
+  await page.getByLabel("TopUpNet outcome").selectOption("Failed");
+  await expect(
+    page.getByRole("button", { name: "Request refund" }),
+  ).toBeDisabled();
+  await page.screenshot({
+    path: info.outputPath("payment-preview.png"),
+    fullPage: true,
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
