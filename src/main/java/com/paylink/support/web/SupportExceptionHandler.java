@@ -4,12 +4,15 @@ import com.paylink.support.domain.AccountStatusConflictException;
 import com.paylink.support.domain.InvalidSupportRequestException;
 import com.paylink.support.domain.PaymentNotFoundException;
 import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Error responses of the support endpoints only. */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(
         assignableTypes = {SupportPaymentController.class, SupportAccountController.class})
 public class SupportExceptionHandler {

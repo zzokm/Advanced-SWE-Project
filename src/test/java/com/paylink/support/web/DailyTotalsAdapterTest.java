@@ -15,6 +15,7 @@ import com.paylink.accounts.persistence.WalletEntity;
 import com.paylink.accounts.persistence.WalletRepository;
 import com.paylink.payment.domain.PaymentStatus;
 import com.paylink.payment.persistence.PaymentEntity;
+import com.paylink.payment.persistence.PaymentEntityTestFactory;
 import com.paylink.payment.persistence.PaymentJpaRepository;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -73,7 +74,7 @@ class DailyTotalsAdapterTest {
         OffsetDateTime cairoMorning = OffsetDateTime.parse("2026-10-15T10:00:00+02:00");
         OffsetDateTime cairoLate = OffsetDateTime.parse("2026-10-15T22:00:00+02:00");
 
-        PaymentEntity completed = new PaymentEntity();
+        PaymentEntity completed = PaymentEntityTestFactory.create();
         completed.setId(UUID.randomUUID());
         completed.setReference("PAY-TOT-1-" + UUID.randomUUID());
         completed.setIdempotencyKey("idem-tot-1-" + UUID.randomUUID());
@@ -129,7 +130,7 @@ class DailyTotalsAdapterTest {
                 commission.getId());
 
         // A failed payment in PayLink ends in REFUNDED after hold release.
-        PaymentEntity failedRefunded = new PaymentEntity();
+        PaymentEntity failedRefunded = PaymentEntityTestFactory.create();
         failedRefunded.setId(UUID.randomUUID());
         failedRefunded.setReference("PAY-TOT-2-" + UUID.randomUUID());
         failedRefunded.setIdempotencyKey("idem-tot-2-" + UUID.randomUUID());

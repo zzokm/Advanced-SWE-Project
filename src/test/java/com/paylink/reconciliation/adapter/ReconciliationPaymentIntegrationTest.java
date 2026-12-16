@@ -14,6 +14,7 @@ import com.paylink.common.events.PaymentCompletedPayload;
 import com.paylink.common.events.PaymentFailedPayload;
 import com.paylink.payment.domain.PaymentStatus;
 import com.paylink.payment.persistence.PaymentEntity;
+import com.paylink.payment.persistence.PaymentEntityTestFactory;
 import com.paylink.payment.persistence.PaymentJpaRepository;
 import com.paylink.reconciliation.domain.ReconciliationOutcome;
 import com.paylink.reconciliation.domain.SettlementSource;
@@ -175,7 +176,7 @@ class ReconciliationPaymentIntegrationTest {
             OffsetDateTime at) {
         BigDecimal billAmount = new BigDecimal(bill);
         BigDecimal feeAmount = new BigDecimal(fee);
-        PaymentEntity entity = new PaymentEntity();
+        PaymentEntity entity = PaymentEntityTestFactory.create();
         entity.setId(id);
         entity.setReference(ref);
         entity.setIdempotencyKey("idem-" + id);
