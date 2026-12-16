@@ -117,19 +117,19 @@ test("register, top up, pay, refresh status and revisit activity", async ({
   await page.getByRole("button", { name: "Top up", exact: true }).click();
   await page.getByLabel("Amount (EGP)").fill("500.00");
   await page.getByRole("button", { name: "Confirm top-up" }).click();
-  await expect(page.getByText("500.00 EGP")).toBeVisible();
+  await expect(page.getByText("500.00 EGP", { exact: true })).toBeVisible();
   await quote(page);
   await page.getByRole("button", { name: "Confirm payment" }).click();
-  await expect(page.getByText("PAY-TEST")).toBeVisible();
+  await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Refresh status" }).click();
   await expect(page.getByRole("heading", { name: "Completed" })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("PAY-TEST")).toBeVisible();
+  await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
   const mobileMenu = page.getByRole("button", { name: "Open navigation" });
   if (await mobileMenu.isVisible()) await mobileMenu.click();
   await page.getByRole("button", { name: "Activity", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Transactions" }),
+    page.getByRole("heading", { name: "Transactions", exact: true }),
   ).toBeVisible();
 });
 test("lost payment response keeps the same idempotency key and body after reload", async ({
@@ -144,7 +144,7 @@ test("lost payment response keeps the same idempotency key and body after reload
   ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Retry payment" }).click();
-  await expect(page.getByText("PAY-TEST")).toBeVisible();
+  await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
   expect(submissions).toHaveLength(2);
   expect(submissions[0].key).toBeTruthy();
   expect(submissions[0]).toEqual(submissions[1]);
@@ -159,7 +159,9 @@ for (const [status, text] of [
     await register(page);
     await quote(page);
     await page.getByRole("button", { name: "Confirm payment" }).click();
-    await expect(page.getByText(text, { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText(text, { exact: false }),
+    ).toBeVisible();
   });
 }
 test("preview is isolated, theme persists, and the shell has no document scroll", async ({

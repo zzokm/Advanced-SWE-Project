@@ -17,7 +17,6 @@ export function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={resolvedTheme === "light" ? "light" : "dark"}
       position="bottom-right"
-      richColors
       closeButton
       className="toaster group"
       icons={{

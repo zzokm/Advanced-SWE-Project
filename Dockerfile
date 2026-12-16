@@ -4,7 +4,8 @@ WORKDIR /build
 
 # Cache Maven dependencies
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
+RUN mvn dependency:go-offline -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5 || \
+    (sleep 10 && mvn dependency:go-offline -B -Dmaven.artifact.threads=1)
 
 # Copy source and build jar
 COPY src ./src

@@ -31,5 +31,5 @@ test("real Compose journey through ElectroCo on desktop and phone", async ({
   await expect(page.getByRole("heading", { name: "Completed" })).toBeVisible({
     timeout: 20000,
   });
-  await expect(page.getByText(/PAY-/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/PAY-/)).toBeVisible();
 });
