@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.paylink.accounts.persistence.CustomerEntity;
+import com.paylink.accounts.persistence.CustomerRepository;
 import com.paylink.support.port.PaymentDetail;
 import com.paylink.support.port.PaymentSearchPort;
 import java.time.OffsetDateTime;
@@ -27,7 +29,15 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class SupportControllerTest {
 
     @Autowired MockMvc mvc;
+    @Autowired CustomerRepository customers;
     @MockBean PaymentSearchPort payments;
+
+    /** FR-21: the real adapter only accepts customers that exist. */
+    private UUID knownCustomer() {
+        return customers
+                .save(new CustomerEntity("Support Web Test", UUID.randomUUID().toString(), null))
+                .getId();
+    }
 
     private static MockHttpServletRequestBuilder asSupport(MockHttpServletRequestBuilder request) {
         return request.header("X-Actor-Id", "support-7").header("X-Actor-Role", "SUPPORT");
@@ -104,7 +114,7 @@ class SupportControllerTest {
     @Test
     @DisplayName("A block without a reason returns 400 and the account stays active")
     void blockWithoutReasonIs400() throws Exception {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
 
         mvc.perform(asSupport(post("/api/v1/support/customers/{id}/block", customerId)))
                 .andExpect(status().isBadRequest())
@@ -116,7 +126,7 @@ class SupportControllerTest {
     @Test
     @DisplayName("Block, repeat block, unblock and repeat unblock give 200, 409, 200 and 409")
     void blockAndUnblockSequence() throws Exception {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
         String reason = "{\"reason\":\"suspicious activity\"}";
 
         mvc.perform(asSupport(json(post("/api/v1/support/customers/{id}/block", customerId), reason)))
@@ -130,5 +140,19 @@ class SupportControllerTest {
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
         mvc.perform(asSupport(post("/api/v1/support/customers/{id}/unblock", customerId)))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("Blocking an unknown customer returns 404, not 500")
+    void unknownCustomerBlockIs404() throws Exception {
+        mvc.perform(
+                        asSupport(
+                                json(
+                                        post(
+                                                "/api/v1/support/customers/{id}/block",
+                                                UUID.randomUUID()),
+                                        "{\"reason\":\"fraud\"}")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("CUSTOMER_NOT_FOUND"));
     }
 }

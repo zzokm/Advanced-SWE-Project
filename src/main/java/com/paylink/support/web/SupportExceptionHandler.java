@@ -29,6 +29,15 @@ public class SupportExceptionHandler {
         return body(HttpStatus.CONFLICT, "ACCOUNT_STATUS_UNCHANGED", ex.getMessage());
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<Map<String, String>> illegalArgument(IllegalArgumentException ex) {
+        String message = ex.getMessage() == null ? "Invalid support request" : ex.getMessage();
+        if (message.startsWith("Unknown customer")) {
+            return body(HttpStatus.NOT_FOUND, "CUSTOMER_NOT_FOUND", message);
+        }
+        return body(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", message);
+    }
+
     private static ResponseEntity<Map<String, String>> body(
             HttpStatus status, String error, String message) {
         return ResponseEntity.status(status).body(Map.of("error", error, "message", message));

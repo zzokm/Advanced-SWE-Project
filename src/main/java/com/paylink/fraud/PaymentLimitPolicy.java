@@ -1,6 +1,7 @@
 package com.paylink.fraud;
 
 import com.paylink.accounts.api.CustomerProfile;
+import com.paylink.config.runtime.RuntimeConfigPort;
 import com.paylink.payment.port.PaymentLimitPort;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import java.math.BigDecimal;
@@ -11,7 +12,9 @@ import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -34,15 +37,18 @@ public class PaymentLimitPolicy implements PaymentLimitPort {
     private final CustomerProfile profiles;
     private final PaymentRepositoryPort payments;
     private final Clock clock;
-    private final BigDecimal singleMin;
-    private final BigDecimal singleMax;
-    private final BigDecimal basicDailyLimit;
-    private final BigDecimal verifiedDailyLimit;
+    private final RuntimeConfigPort config;
+    private final BigDecimal defaultSingleMin;
+    private final BigDecimal defaultSingleMax;
+    private final BigDecimal defaultBasicDailyLimit;
+    private final BigDecimal defaultVerifiedDailyLimit;
 
+    @Autowired
     public PaymentLimitPolicy(
             CustomerProfile profiles,
             PaymentRepositoryPort payments,
             Clock clock,
+            @Nullable RuntimeConfigPort config,
             @Value("${paylink.limits.single-min:5.00}") BigDecimal singleMin,
             @Value("${paylink.limits.single-max:10000.00}") BigDecimal singleMax,
             @Value("${paylink.limits.basic-daily:5000.00}") BigDecimal basicDailyLimit,
@@ -50,20 +56,36 @@ public class PaymentLimitPolicy implements PaymentLimitPort {
         this.profiles = profiles;
         this.payments = payments;
         this.clock = clock;
-        this.singleMin = singleMin;
-        this.singleMax = singleMax;
-        this.basicDailyLimit = basicDailyLimit;
-        this.verifiedDailyLimit = verifiedDailyLimit;
+        this.config = config == null ? key -> Optional.empty() : config;
+        this.defaultSingleMin = singleMin;
+        this.defaultSingleMax = singleMax;
+        this.defaultBasicDailyLimit = basicDailyLimit;
+        this.defaultVerifiedDailyLimit = verifiedDailyLimit;
+    }
+
+    /** Keeps direct unit construction working; production wiring supplies the config port. */
+    public PaymentLimitPolicy(
+            CustomerProfile profiles,
+            PaymentRepositoryPort payments,
+            Clock clock,
+            BigDecimal singleMin,
+            BigDecimal singleMax,
+            BigDecimal basicDailyLimit,
+            BigDecimal verifiedDailyLimit) {
+        this(profiles, payments, clock, key -> java.util.Optional.empty(), singleMin, singleMax,
+                basicDailyLimit, verifiedDailyLimit);
     }
 
     @Override
     public Optional<String> violation(LimitCheck check) {
-        if (check.billAmount().compareTo(singleMin) < 0) {
-            return Optional.of(singleRangeMessage());
+        BigDecimal min = singleMin();
+        BigDecimal max = singleMax();
+        if (check.billAmount().compareTo(min) < 0) {
+            return Optional.of(singleRangeMessage(min, max));
         }
-        if (check.billAmount().compareTo(singleMax) > 0
-                || check.totalAmount().compareTo(singleMax) > 0) {
-            return Optional.of(singleRangeMessage());
+        if (check.billAmount().compareTo(max) > 0
+                || check.totalAmount().compareTo(max) > 0) {
+            return Optional.of(singleRangeMessage(min, max));
         }
 
         BigDecimal limit = dailyLimitFor(check.customerId());
@@ -88,18 +110,27 @@ public class PaymentLimitPolicy implements PaymentLimitPort {
         return remaining.signum() < 0 ? money(BigDecimal.ZERO) : money(remaining);
     }
 
-    private String singleRangeMessage() {
-        return "Payment amount must be between "
-                + moneyText(singleMin)
-                + " EGP and "
-                + moneyText(singleMax)
-                + " EGP";
+    /** FR-24: ask the port on every check so an admin change applies without a restart. */
+    private BigDecimal singleMin() {
+        return config.decimalOr("limits.single-min", defaultSingleMin);
+    }
+
+    private BigDecimal singleMax() {
+        return config.decimalOr("limits.single-max", defaultSingleMax);
     }
 
     private BigDecimal dailyLimitFor(UUID customerId) {
         return VERIFIED.equalsIgnoreCase(verificationLevel(customerId))
-                ? verifiedDailyLimit
-                : basicDailyLimit;
+                ? config.decimalOr("limits.verified-daily", defaultVerifiedDailyLimit)
+                : config.decimalOr("limits.basic-daily", defaultBasicDailyLimit);
+    }
+
+    private String singleRangeMessage(BigDecimal min, BigDecimal max) {
+        return "Payment amount must be between "
+                + moneyText(min)
+                + " EGP and "
+                + moneyText(max)
+                + " EGP";
     }
 
     private String verificationLevel(UUID customerId) {

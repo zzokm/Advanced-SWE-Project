@@ -2,6 +2,10 @@ package com.paylink.payment.service;
 
 import com.paylink.accounts.api.HoldResult;
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.common.events.EventEnvelope;
+import com.paylink.common.events.EventPublisher;
+import com.paylink.common.events.PaymentCompletedPayload;
+import com.paylink.common.events.PaymentFailedPayload;
 import com.paylink.payment.api.BillInquiryCommand;
 import com.paylink.payment.api.BillInquiryResult;
 import com.paylink.payment.api.PaymentCommand;
@@ -18,6 +22,8 @@ import com.paylink.payment.port.FraudContext;
 import com.paylink.payment.port.PaymentLimitPort;
 import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
 import com.paylink.payment.port.PaymentRepositoryPort;
+import com.paylink.payment.port.PaymentResolution;
+import com.paylink.payment.port.PaymentTransitionRecorder;
 import com.paylink.payment.port.PaymentWriteConflictException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -49,6 +55,8 @@ public class PaymentService {
     private final BillInquiryPort billInquiry;
     private final PaymentLimitPort limits;
     private final Clock clock;
+    private final EventPublisher events;
+    private final PaymentTransitionRecorder transitions;
 
     public PaymentService(
             PaymentRepositoryPort payments,
@@ -58,7 +66,9 @@ public class PaymentService {
             BillerGatewayPort billerGateway,
             BillInquiryPort billInquiry,
             PaymentLimitPort limits,
-            Clock clock) {
+            Clock clock,
+            EventPublisher events,
+            PaymentTransitionRecorder transitions) {
         this.payments = Objects.requireNonNull(payments, "payments");
         this.wallet = Objects.requireNonNull(wallet, "wallet");
         this.fraud = Objects.requireNonNull(fraud, "fraud");
@@ -67,6 +77,22 @@ public class PaymentService {
         this.billInquiry = Objects.requireNonNull(billInquiry, "billInquiry");
         this.limits = Objects.requireNonNull(limits, "limits");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.events = Objects.requireNonNull(events, "events");
+        this.transitions = Objects.requireNonNull(transitions, "transitions");
+    }
+
+    /** Keeps direct unit construction working; production wiring supplies the ports. */
+    public PaymentService(
+            PaymentRepositoryPort payments,
+            WalletOperations wallet,
+            FraudCheckPort fraud,
+            FeeCalculationPort fees,
+            BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
+            Clock clock) {
+        this(payments, wallet, fraud, fees, billerGateway, billInquiry, limits, clock, event -> {},
+                (paymentId, from, to, reason, occurredAt) -> {});
     }
 
     public PaymentResult initiate(PaymentCommand command) {
@@ -105,6 +131,7 @@ public class PaymentService {
                 command.customerInput());
         try {
             payment = payments.save(payment);
+            recordTransition(payment, null, PaymentStatus.INITIATED, "Payment initiated");
         } catch (PaymentWriteConflictException e) {
             // Two requests with the same key raced. The winner is already stored; replay its
             // result instead of charging twice (hard case #1).
@@ -125,18 +152,18 @@ public class PaymentService {
                                 billAmount,
                                 total));
         if (!decision.allowed()) {
-            payment.transitionTo(PaymentStatus.REJECTED, decision.reason());
+            move(payment, PaymentStatus.REJECTED, decision.reason());
             return toResult(payments.save(payment), decision.reason());
         }
 
         HoldResult holdResult = wallet.hold(command.walletId(), payment.getId(), total);
         if (holdResult == HoldResult.INSUFFICIENT_FUNDS) {
-            payment.transitionTo(PaymentStatus.REJECTED, "INSUFFICIENT_FUNDS");
+            move(payment, PaymentStatus.REJECTED, "INSUFFICIENT_FUNDS");
             return toResult(payments.save(payment), "Insufficient funds");
         }
 
-        payment.transitionTo(PaymentStatus.FUNDS_HELD, "Funds held");
-        payment.transitionTo(PaymentStatus.SENT_TO_BILLER, "Submitted to biller");
+        move(payment, PaymentStatus.FUNDS_HELD, "Funds held");
+        move(payment, PaymentStatus.SENT_TO_BILLER, "Submitted to biller");
         payments.save(payment);
 
         // The biller is owed the bill amount only; the service fee is PayLink's income.
@@ -182,6 +209,15 @@ public class PaymentService {
     }
 
     public PaymentResult applyBillerResult(UUID paymentId, BillerPaymentResult result) {
+        return applyBillerResult(paymentId, result, PaymentResolution.SYNC);
+    }
+
+    /**
+     * Applies a biller answer and then publishes the final outcome. The resolution records how the
+     * answer reached PayLink, as required by the event contract.
+     */
+    public PaymentResult applyBillerResult(
+            UUID paymentId, BillerPaymentResult result, PaymentResolution resolution) {
         Payment payment = get(paymentId);
         if (payment.getStatus().isTerminal()) {
             return toResult(payment, "Payment already final");
@@ -193,7 +229,7 @@ public class PaymentService {
                     wallet.charge(payment.getId());
                     payment.markBillerExternalRef(result.externalReference());
                     payment.clearRetry();
-                    payment.transitionTo(PaymentStatus.COMPLETED, "Biller confirmed");
+                    move(payment, PaymentStatus.COMPLETED, "Biller confirmed");
                 }
             }
             case REFUSED -> {
@@ -201,7 +237,7 @@ public class PaymentService {
                     payment.clearRetry();
                     String failureCode = stableFailureCode(result.failureCode());
                     payment.setFailureCode(failureCode);
-                    payment.transitionTo(PaymentStatus.FAILED,
+                    move(payment, PaymentStatus.FAILED,
                             safeFailureReason(failureCode, result.reason()));
                     refundFailedPayment(payment);
                 }
@@ -210,14 +246,16 @@ public class PaymentService {
                 if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER) {
                     payment.setFailureCode(stableFailureCode(
                             result.failureCode() == null ? "BILLER_TIMEOUT" : result.failureCode()));
-                    payment.transitionTo(PaymentStatus.UNKNOWN, "Biller timeout - pending confirmation");
+                    move(payment, PaymentStatus.UNKNOWN, "Biller timeout - pending confirmation");
                     scheduleNextRetry(payment);
                 }
             }
             default -> throw new IllegalArgumentException("Unsupported biller result: " + result.status());
         }
 
-        return toResult(payments.save(payment), messageFor(payment));
+        Payment saved = payments.save(payment);
+        publishOutcome(saved, resolution);
+        return toResult(saved, messageFor(saved));
     }
 
     private String messageFor(Payment payment) {
@@ -253,7 +291,7 @@ public class PaymentService {
             scheduleNextRetry(payment);
             return toResult(payments.save(payment), "Still unknown after retry");
         }
-        return applyBillerResult(paymentId, result);
+        return applyBillerResult(paymentId, result, PaymentResolution.RETRY);
     }
 
     /**
@@ -280,14 +318,22 @@ public class PaymentService {
 
     /** Called when reconciliation/support confirms biller did not receive payment. */
     public PaymentResult markUnknownAsFailed(UUID paymentId, String reason) {
+        return markUnknownAsFailed(paymentId, reason, PaymentResolution.RECONCILIATION);
+    }
+
+    public PaymentResult markUnknownAsFailed(
+            UUID paymentId, String reason, PaymentResolution resolution) {
         Payment payment = get(paymentId);
         if (payment.getStatus() != PaymentStatus.UNKNOWN) {
             throw new IllegalStateException("Only UNKNOWN payments can be marked failed by reconciliation");
         }
         payment.clearRetry();
-        payment.transitionTo(PaymentStatus.FAILED, reason == null ? "Reconciliation: no payment at biller" : reason);
+        payment.setFailureCode("BILLER_REFUSED");
+        move(payment, PaymentStatus.FAILED, reason == null ? "Reconciliation: no payment at biller" : reason);
         refundFailedPayment(payment);
-        return toResult(payments.save(payment), "Unknown payment failed and refunded");
+        Payment saved = payments.save(payment);
+        publishOutcome(saved, resolution);
+        return toResult(saved, "Unknown payment failed and refunded");
     }
 
     public PaymentResult getById(UUID paymentId) {
@@ -303,9 +349,70 @@ public class PaymentService {
         payment.scheduleRetry(OffsetDateTime.now(clock).plusMinutes(minutes));
     }
 
+    /** Records every state change in time order for the support history (FR-20). */
+    private void move(Payment payment, PaymentStatus next, String reason) {
+        PaymentStatus from = payment.getStatus();
+        payment.transitionTo(next, reason);
+        recordTransition(payment, from, next, reason);
+    }
+
+    private void recordTransition(
+            Payment payment, PaymentStatus from, PaymentStatus to, String reason) {
+        transitions.record(
+                payment.getId(), from, to, reason, payment.getUpdatedAt());
+    }
+
+    private void publishOutcome(Payment payment, PaymentResolution resolution) {
+        if (payment.getStatus() == PaymentStatus.COMPLETED) {
+            events.publish(
+                    EventEnvelope.of(
+                            "payment.completed",
+                            new PaymentCompletedPayload(
+                                    payment.getId(),
+                                    payment.getReference(),
+                                    payment.getCustomerId(),
+                                    payment.getWalletId(),
+                                    payment.getAgentId(),
+                                    payment.getBillerId(),
+                                    payment.getServiceId(),
+                                    moneyText(payment.getBillAmount()),
+                                    moneyText(payment.getFeeAmount()),
+                                    moneyText(payment.getTotalAmount()),
+                                    payment.getBillerExternalRef(),
+                                    resolution.name(),
+                                    payment.getUpdatedAt())));
+        } else if (payment.getStatus() == PaymentStatus.FAILED
+                || payment.getStatus() == PaymentStatus.REFUNDED) {
+            // Failed is immediately followed by Refunded in the same use case, but the event is
+            // still payment.failed: the customer is told that the held money is being returned.
+            events.publish(
+                    EventEnvelope.of(
+                            "payment.failed",
+                            new PaymentFailedPayload(
+                                    payment.getId(),
+                                    payment.getReference(),
+                                    payment.getCustomerId(),
+                                    payment.getWalletId(),
+                                    payment.getAgentId(),
+                                    payment.getBillerId(),
+                                    payment.getServiceId(),
+                                    moneyText(payment.getBillAmount()),
+                                    moneyText(payment.getFeeAmount()),
+                                    moneyText(payment.getTotalAmount()),
+                                    payment.getFailureCode(),
+                                    payment.getFailureReason(),
+                                    resolution.name(),
+                                    payment.getUpdatedAt())));
+        }
+    }
+
+    private static String moneyText(BigDecimal amount) {
+        return amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
     private void refundFailedPayment(Payment payment) {
         wallet.release(payment.getId());
-        payment.transitionTo(PaymentStatus.REFUNDED, "Hold released after failure");
+        move(payment, PaymentStatus.REFUNDED, "Hold released after failure");
     }
 
     private Payment get(UUID paymentId) {

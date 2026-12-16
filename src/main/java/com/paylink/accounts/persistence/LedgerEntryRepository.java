@@ -13,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
 
+    java.util.List<LedgerEntryEntity> findByPaymentIdOrderByCreatedAtAsc(UUID paymentId);
+
     boolean existsByWalletIdAndCorrelationIdAndEntryType(
             UUID walletId, String correlationId, EntryType entryType);
 

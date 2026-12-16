@@ -6,6 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.paylink.accounts.api.Balances;
 import com.paylink.accounts.api.HoldResult;
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.common.events.EventEnvelope;
+import com.paylink.common.events.EventNames;
+import com.paylink.common.events.EventPublisher;
+import com.paylink.common.events.PaymentCompletedPayload;
+import com.paylink.common.events.PaymentFailedPayload;
 import com.paylink.payment.api.BillInquiryCommand;
 import com.paylink.payment.api.BillInquiryResult;
 import com.paylink.payment.api.PaymentCommand;
@@ -19,11 +24,14 @@ import com.paylink.payment.port.FraudCheckPort;
 import com.paylink.payment.port.PaymentLimitPort;
 import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
 import com.paylink.payment.port.PaymentRepositoryPort;
+import com.paylink.payment.port.PaymentResolution;
+import com.paylink.payment.port.PaymentTransitionRecorder;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +48,8 @@ class PaymentServiceTest {
     private FakeBillerGateway biller;
     private FakeInquiry inquiry;
     private FakeLimits limits;
+    private List<EventEnvelope<?>> publishedEvents;
+    private List<PaymentStatus> recordedTransitions;
     private PaymentService service;
     private Clock clock;
 
@@ -50,7 +60,12 @@ class PaymentServiceTest {
         biller = new FakeBillerGateway();
         inquiry = new FakeInquiry();
         limits = new FakeLimits();
+        publishedEvents = new ArrayList<>();
+        recordedTransitions = new ArrayList<>();
         clock = Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC);
+        EventPublisher events = publishedEvents::add;
+        PaymentTransitionRecorder transitions =
+                (paymentId, from, to, reason, occurredAt) -> recordedTransitions.add(to);
         service = new PaymentService(
                 repo,
                 wallet,
@@ -67,7 +82,9 @@ class PaymentServiceTest {
                 biller,
                 inquiry,
                 limits,
-                clock);
+                clock,
+                events,
+                transitions);
     }
 
     @Test
@@ -178,6 +195,40 @@ class PaymentServiceTest {
         assertThat(result.message()).contains("funds have been returned");
         assertThat(wallet.releaseCalls.get()).isEqualTo(1);
         assertThat(wallet.chargeCalls.get()).isZero();
+        assertThat(publishedEvents).hasSize(1);
+        assertThat(publishedEvents.getFirst().eventName()).isEqualTo(EventNames.PAYMENT_FAILED);
+        PaymentFailedPayload payload = (PaymentFailedPayload) publishedEvents.getFirst().payload();
+        assertThat(payload.failureCode()).isEqualTo("BILLER_REFUSED");
+        assertThat(payload.failureReason()).isEqualTo("The biller declined this payment.");
+        assertThat(payload.resolvedBy()).isEqualTo("SYNC");
+        assertThat(recordedTransitions)
+                .containsExactly(
+                        PaymentStatus.INITIATED,
+                        PaymentStatus.FUNDS_HELD,
+                        PaymentStatus.SENT_TO_BILLER,
+                        PaymentStatus.FAILED,
+                        PaymentStatus.REFUNDED);
+    }
+
+    @Test
+    void completedPaymentPublishesPaymentCompletedEventWithResolution() {
+        wallet.available = new BigDecimal("500.00");
+        biller.next = BillerPaymentResult.timeout("timeout");
+        PaymentResult initial = service.initiate(command("idem-evt", "350.00"));
+        assertThat(publishedEvents).isEmpty();
+
+        service.applyBillerResult(
+                initial.paymentId(),
+                BillerPaymentResult.confirmed("EXT-RECON"),
+                PaymentResolution.RECONCILIATION);
+
+        assertThat(publishedEvents).hasSize(1);
+        assertThat(publishedEvents.getFirst().eventName()).isEqualTo(EventNames.PAYMENT_COMPLETED);
+        PaymentCompletedPayload payload =
+                (PaymentCompletedPayload) publishedEvents.getFirst().payload();
+        assertThat(payload.paymentId()).isEqualTo(initial.paymentId());
+        assertThat(payload.billerReference()).isEqualTo("EXT-RECON");
+        assertThat(payload.resolvedBy()).isEqualTo("RECONCILIATION");
     }
 
     @Test

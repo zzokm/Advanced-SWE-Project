@@ -5,12 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.paylink.audit.api.AuditHistoryPort;
 import com.paylink.audit.api.AuditView;
+import com.paylink.accounts.persistence.CustomerEntity;
+import com.paylink.accounts.persistence.CustomerRepository;
 import com.paylink.config.Actor;
 import com.paylink.config.ActorContext;
 import com.paylink.config.Role;
+import com.paylink.fraud.persistence.AccountBlockEntity;
+import com.paylink.fraud.persistence.AccountBlockRepository;
 import com.paylink.support.domain.AccountStatusConflictException;
 import com.paylink.support.domain.InvalidSupportRequestException;
 import com.paylink.support.port.AccountBlockPort;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -26,16 +31,25 @@ class AccountBlockServiceTest {
     @Autowired AccountBlockService accounts;
     @Autowired AccountBlockPort blocks;
     @Autowired AuditHistoryPort audit;
+    @Autowired CustomerRepository customers;
+    @Autowired AccountBlockRepository blockRepository;
 
     @AfterEach
     void clearActor() {
         ActorContext.clear();
     }
 
+    /** FR-21: the real adapter only accepts customers that exist. */
+    private UUID knownCustomer() {
+        return customers
+                .save(new CustomerEntity("Support Test", UUID.randomUUID().toString(), null))
+                .getId();
+    }
+
     @Test
     @DisplayName("Blocking with a reason blocks the account and audits who did it and why")
     void blockWithReason() {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
         ActorContext.set(new Actor("support-7", Role.SUPPORT));
 
         AccountStatusView status = accounts.block(customerId, "  suspected fraud ");
@@ -52,7 +66,7 @@ class AccountBlockServiceTest {
     @Test
     @DisplayName("A block without a reason is rejected and nothing changes")
     void blockWithoutReason() {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
 
         assertThatThrownBy(() -> accounts.block(customerId, "  "))
                 .isInstanceOf(InvalidSupportRequestException.class);
@@ -66,7 +80,7 @@ class AccountBlockServiceTest {
     @Test
     @DisplayName("Blocking an account that is already blocked is a conflict with no second record")
     void blockTwice() {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
         accounts.block(customerId, "fraud");
 
         assertThatThrownBy(() -> accounts.block(customerId, "again"))
@@ -78,7 +92,7 @@ class AccountBlockServiceTest {
     @Test
     @DisplayName("Unblocking restores the account and is audited")
     void unblock() {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
         accounts.block(customerId, "fraud");
         ActorContext.set(new Actor("admin-1", Role.ADMIN));
 
@@ -92,13 +106,46 @@ class AccountBlockServiceTest {
     }
 
     @Test
+    @DisplayName("An unknown customer is refused by the real block adapter")
+    void unknownCustomerIsRefused() {
+        UUID customerId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> blocks.isBlocked(customerId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown customer");
+        assertThatThrownBy(() -> blocks.block(customerId, "fraud"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown customer");
+        assertThatThrownBy(() -> blocks.unblock(customerId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown customer");
+    }
+
+    @Test
     @DisplayName("Unblocking an account that is already active is a conflict")
     void unblockActiveAccount() {
-        UUID customerId = UUID.randomUUID();
+        UUID customerId = knownCustomer();
 
         assertThatThrownBy(() -> accounts.unblock(customerId, null))
                 .isInstanceOf(AccountStatusConflictException.class);
 
         assertThat(audit.historyOf(customerId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("An expired velocity block is not treated as active and allows support to block")
+    void expiredVelocityBlockIsNotActive() {
+        UUID customerId = knownCustomer();
+        blockRepository.save(
+                new AccountBlockEntity(
+                        customerId,
+                        OffsetDateTime.now().minusMinutes(5),
+                        "More than 5 payments in 60 seconds (FR-19)"));
+
+        assertThat(blocks.isBlocked(customerId)).isFalse();
+
+        AccountStatusView status = accounts.block(customerId, "support review");
+        assertThat(status.status()).isEqualTo("BLOCKED");
+        assertThat(blocks.isBlocked(customerId)).isTrue();
     }
 }

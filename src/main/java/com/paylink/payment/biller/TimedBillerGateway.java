@@ -1,7 +1,10 @@
 package com.paylink.payment.biller;
 
+import com.paylink.payment.port.BillerCallRecorder;
+import com.paylink.payment.port.BillerCallRecorder.BillerCall;
 import com.paylink.payment.port.BillerGatewayPort;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -37,24 +40,34 @@ public class TimedBillerGateway implements BillerGatewayPort, DisposableBean {
     private final BillerGatewayPort delegate;
     private final long timeoutMillis;
     private final ExecutorService executor;
+    private final BillerCallRecorder calls;
 
-    public TimedBillerGateway(BillerGatewayPort delegate, long timeoutMillis) {
+    public TimedBillerGateway(
+            BillerGatewayPort delegate, long timeoutMillis, BillerCallRecorder calls) {
         this.delegate = delegate;
         this.timeoutMillis = timeoutMillis;
+        this.calls = calls;
         this.executor = Executors.newFixedThreadPool(WORKERS, daemonThreads());
+    }
+
+    public TimedBillerGateway(BillerGatewayPort delegate, long timeoutMillis) {
+        this(delegate, timeoutMillis, call -> {});
     }
 
     @Override
     public BillerPaymentResult submitPayment(
             UUID billerId, String reference, BigDecimal amount) {
-        return call(() -> delegate.submitPayment(billerId, reference, amount), billerId, reference);
+        return call(
+                () -> delegate.submitPayment(billerId, reference, amount),
+                billerId, reference, "SUBMIT", amount);
     }
 
     @Override
     public BillerPaymentResult submitPayment(
             UUID billerId, UUID serviceId, String reference, BigDecimal amount, Map<String, String> customerInput) {
-        return call(() -> delegate.submitPayment(billerId, serviceId, reference, amount, customerInput),
-                billerId, reference);
+        return call(
+                () -> delegate.submitPayment(billerId, serviceId, reference, amount, customerInput),
+                billerId, reference, "SUBMIT", amount);
     }
 
     @Override
@@ -64,13 +77,23 @@ public class TimedBillerGateway implements BillerGatewayPort, DisposableBean {
 
     @Override
     public BillerPaymentResult queryStatus(UUID billerId, String reference) {
-        return call(() -> delegate.queryStatus(billerId, reference), billerId, reference);
+        return call(
+                () -> delegate.queryStatus(billerId, reference),
+                billerId, reference, "STATUS_QUERY", null);
     }
 
-    private BillerPaymentResult call(Callable<BillerPaymentResult> request, UUID billerId, String reference) {
+    private BillerPaymentResult call(
+            Callable<BillerPaymentResult> request,
+            UUID billerId,
+            String reference,
+            String operation,
+            BigDecimal amount) {
+        long started = System.nanoTime();
         Future<BillerPaymentResult> call = executor.submit(request);
         try {
-            return call.get(timeoutMillis, TimeUnit.MILLISECONDS);
+            BillerPaymentResult result = call.get(timeoutMillis, TimeUnit.MILLISECONDS);
+            record(billerId, reference, operation, result, elapsedMillis(started), amount);
+            return result;
         } catch (TimeoutException e) {
             call.cancel(true);
             log.warn(
@@ -78,19 +101,58 @@ public class TimedBillerGateway implements BillerGatewayPort, DisposableBean {
                     billerId,
                     timeoutMillis,
                     reference);
-            return BillerPaymentResult.timeout(
+            BillerPaymentResult result = BillerPaymentResult.timeout(
                     "BILLER_TIMEOUT", "The biller did not respond; your payment is being checked.");
+            record(billerId, reference, operation, result, (int) timeoutMillis, amount);
+            return result;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return BillerPaymentResult.timeout(
+            BillerPaymentResult result = BillerPaymentResult.timeout(
                     "BILLER_TIMEOUT", "The biller did not respond; your payment is being checked.");
+            record(billerId, reference, operation, result, elapsedMillis(started), amount);
+            return result;
         } catch (ExecutionException e) {
+            record(
+                    billerId,
+                    reference,
+                    operation,
+                    new BillerPaymentResult(
+                            BillerGatewayPort.BillerPaymentStatus.REFUSED,
+                            null,
+                            null,
+                            "BILLER_ERROR"),
+                    elapsedMillis(started),
+                    amount);
             Throwable cause = e.getCause();
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
             }
             throw new IllegalStateException("Biller call failed", cause);
         }
+    }
+
+    private void record(
+            UUID billerId,
+            String reference,
+            String operation,
+            BillerPaymentResult result,
+            int durationMillis,
+            BigDecimal amount) {
+        calls.record(
+                new BillerCall(
+                        null,
+                        reference,
+                        operation,
+                        result.status().name(),
+                        result.failureCode(),
+                        result.externalReference(),
+                        amount,
+                        durationMillis,
+                        OffsetDateTime.now()));
+    }
+
+    private static int elapsedMillis(long started) {
+        return (int) Math.max(0, (System.nanoTime() - started) / 1_000_000);
     }
 
     @Override

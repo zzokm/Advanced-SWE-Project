@@ -19,7 +19,9 @@ class PaymentServiceResolutionAdapter implements PaymentResolutionPort {
     @Override
     public void confirmUnknownAsCompleted(UUID paymentId, String billerReference) {
         payments.applyBillerResult(
-                paymentId, BillerGatewayPort.BillerPaymentResult.confirmed(billerReference));
+                paymentId,
+                BillerGatewayPort.BillerPaymentResult.confirmed(billerReference),
+                com.paylink.payment.port.PaymentResolution.RECONCILIATION);
     }
 
     @Override
