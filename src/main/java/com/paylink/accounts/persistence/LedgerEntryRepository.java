@@ -3,6 +3,8 @@ package com.paylink.accounts.persistence;
 import com.paylink.accounts.domain.Bucket;
 import com.paylink.accounts.domain.EntryType;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -37,4 +39,9 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
                     + " or e.entryType = com.paylink.accounts.domain.EntryType.HOLD_CAPTURED)"
                     + " order by e.createdAt desc, e.id desc")
     Page<LedgerEntryEntity> findHistory(@Param("walletId") UUID walletId, Pageable pageable);
+
+    List<LedgerEntryEntity> findByPaymentIdOrderByCreatedAtAscIdAsc(UUID paymentId);
+
+    List<LedgerEntryEntity> findByEntryTypeAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            EntryType entryType, Instant start, Instant end);
 }

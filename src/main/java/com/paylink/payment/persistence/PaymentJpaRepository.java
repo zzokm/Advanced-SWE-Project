@@ -15,6 +15,14 @@ public interface PaymentJpaRepository extends JpaRepository<PaymentEntity, UUID>
 
     Optional<PaymentEntity> findByIdempotencyKey(String idempotencyKey);
 
+    Optional<PaymentEntity> findByReference(String reference);
+
+    List<PaymentEntity> findByBillerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            UUID billerId, OffsetDateTime start, OffsetDateTime end);
+
+    List<PaymentEntity> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            OffsetDateTime start, OffsetDateTime end);
+
     List<PaymentEntity> findByStateAndNextRetryAtLessThanEqualOrderByNextRetryAt(
             PaymentStatus state, OffsetDateTime now, Pageable pageable);
 
