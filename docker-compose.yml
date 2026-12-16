@@ -75,6 +75,7 @@ services:
       - paylink-net
 
   app:
+    image: ${PAYLINK_APP_IMAGE:-paylink-backend:local}
     build:
       context: .
       dockerfile: Dockerfile

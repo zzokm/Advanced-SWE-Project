@@ -83,6 +83,9 @@ jobs:
       - name: Verify Register, Top-Up, Inquiry and ElectroCo Payment Journey
         run: python scripts/compose_journey.py
 
+      - name: Verify application image rollback and health recovery
+        run: python scripts/compose_rollback_rehearsal.py
+
       - name: Verify live browser payments on desktop and phone
         working-directory: frontend
         env:
