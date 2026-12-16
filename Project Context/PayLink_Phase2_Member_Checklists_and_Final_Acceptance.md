@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-16 (Africa/Cairo). Checked against `origin/main` at `5842583`, including merged PR #33; main CI [#49682789728](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49682789728) passed the full workflow. PR #28 remains unmerged, requires review and has merge conflicts. Open PR #32 head `c3e8fd8` has CI run [#49683986666](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49683986666) marked `action_required`; it created no jobs or check runs, and the reason/approval owner is not exposed (owner unassigned). Its previous head `f507dea` passed CI [#49677055761](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49677055761), including Compose health, the payment journey and app-image rollback; peer review remains pending. See the canonical register for blockers, owners and remaining implementation details.
+**Status snapshot:** 2026-12-16 (Africa/Cairo). Checked against main at `255642c`, including merged PRs #32 and #33. [Main CI #49684695340](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49684695340) is in progress at this snapshot. Hosted deployment preparation remains in [PR #34](https://github.com/zzokm/Advanced-SWE-Project/pull/34).
 
 ## Keeping this checklist current
 

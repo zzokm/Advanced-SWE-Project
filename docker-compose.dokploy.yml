@@ -1,0 +1,37 @@
+services:
+  electroco:
+    ports: !reset []
+    container_name: !reset null
+  aquaco:
+    ports: !reset []
+    container_name: !reset null
+  topupnet:
+    ports: !reset []
+    container_name: !reset null
+  postgres:
+    ports: !reset []
+    container_name: !reset null
+    environment:
+      POSTGRES_PASSWORD: ${PAYLINK_POSTGRES_PASSWORD:?Set PAYLINK_POSTGRES_PASSWORD in Dokploy}
+  rabbitmq:
+    ports: !reset []
+    container_name: !reset null
+    environment:
+      RABBITMQ_DEFAULT_PASS: ${PAYLINK_RABBITMQ_PASSWORD:?Set PAYLINK_RABBITMQ_PASSWORD in Dokploy}
+  app:
+    ports: !reset []
+    container_name: !reset null
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${PAYLINK_POSTGRES_PASSWORD:?Set PAYLINK_POSTGRES_PASSWORD in Dokploy}
+      SPRING_RABBITMQ_PASSWORD: ${PAYLINK_RABBITMQ_PASSWORD:?Set PAYLINK_RABBITMQ_PASSWORD in Dokploy}
+  frontend:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      PAYLINK_DEMO_PASSWORD: ${PAYLINK_DEMO_PASSWORD:?Set PAYLINK_DEMO_PASSWORD in Dokploy}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/billers',{headers:{Authorization:'Basic '+Buffer.from('paylink:'+process.env.PAYLINK_DEMO_PASSWORD).toString('base64')}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

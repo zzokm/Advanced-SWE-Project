@@ -62,6 +62,13 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Validate Dokploy Compose configuration
+        env:
+          PAYLINK_POSTGRES_PASSWORD: ci-config-validation
+          PAYLINK_RABBITMQ_PASSWORD: ci-config-validation
+          PAYLINK_DEMO_PASSWORD: ci-config-validation
+        run: docker compose -f docker-compose.yml -f docker-compose.dokploy.yml config --quiet
+
       - name: Build backend and frontend images
         run: docker compose build
 
