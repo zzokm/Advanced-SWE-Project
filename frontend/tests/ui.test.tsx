@@ -1,10 +1,13 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "next-themes";
 import { Button, Input, Label } from "../components/ui";
 import { WalletApp } from "../components/wallet";
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 it("allows a keyboard user to enter and submit a labeled amount", async () => {
   let submitted = "";
   render(
@@ -28,7 +31,43 @@ it("allows a keyboard user to enter and submit a labeled amount", async () => {
   expect(submitted).toBe("25.50");
 });
 
-it("supports preview mode without top banner, rich sample data, back button, and clickable breadcrumbs", async () => {
+it("supports persistent preview mode isolated from main wallet, back button, and clickable breadcrumbs", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/preview/account")) {
+      return new Response(
+        JSON.stringify({
+          customerId: "00000000-0000-4000-8000-000000000101",
+          walletId: "00000000-0000-4000-8000-000000000201",
+          verificationLevel: "VERIFIED",
+          preview: true,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes("/balance")) {
+      return new Response(
+        JSON.stringify({ available: "25793.75", held: "1713.75" }),
+        { status: 200 },
+      );
+    }
+    if (url.includes("/transactions")) {
+      const pageNum = url.includes("page=1") ? 1 : 0;
+      const count = pageNum === 0 ? 10 : 4;
+      const items = Array.from({ length: count }, (_, idx) => ({
+        id: `tx-${pageNum}-${idx}`,
+        type: "TOP_UP",
+        direction: "CREDIT",
+        amount: "6500.00",
+        paymentId: null,
+        reason: `Seeded top-up #${pageNum * 10 + idx + 1}`,
+        createdAt: "2026-12-16T10:00:00+02:00",
+      }));
+      return new Response(JSON.stringify(items), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+
   const user = userEvent.setup();
   render(
     <ThemeProvider attribute="data-theme" defaultTheme="dark">
@@ -42,19 +81,22 @@ it("supports preview mode without top banner, rich sample data, back button, and
   await user.click(exploreBtn);
 
   expect(document.querySelector(".preview-banner")).toBeNull();
-  expect(screen.getByText("4,820.50 EGP")).toBeTruthy();
+  expect(await screen.findByText("25,793.75 EGP")).toBeTruthy();
+  expect(sessionStorage.getItem("paylink-wallet")).toBeNull();
 
   await user.click(screen.getByRole("button", { name: /^Activity$/ }));
   expect(
     screen.getByRole("heading", { name: "Transactions" }),
   ).toBeTruthy();
-  expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+  expect(await screen.findByText("Page 1")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+  expect((await screen.findAllByText("Page 2")).length).toBeGreaterThanOrEqual(
+    1,
+  );
 
   await user.click(screen.getByRole("button", { name: "Go back" }));
-  expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+  expect(await screen.findByText("Page 1")).toBeTruthy();
 
   const breadcrumbPayLink = screen
     .getByRole("navigation", { name: "Breadcrumb" })
