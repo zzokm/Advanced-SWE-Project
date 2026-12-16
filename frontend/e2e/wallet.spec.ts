@@ -129,7 +129,7 @@ test("register, top up, pay, refresh status and revisit activity", async ({
   if (await mobileMenu.isVisible()) await mobileMenu.click();
   await page.getByRole("button", { name: "Activity", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Transactions" }),
+    page.getByRole("heading", { name: "Transactions", exact: true }),
   ).toBeVisible();
 });
 test("lost payment response keeps the same idempotency key and body after reload", async ({
