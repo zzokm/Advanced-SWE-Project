@@ -70,178 +70,6 @@ const nav = [
   { page: "Verification", icon: ShieldCheck },
 ] as const;
 
-const INITIAL_SAMPLE_BALANCE: Balance = {
-  available: "4820.50",
-  held: "250.00",
-};
-
-const INITIAL_SAMPLES: Transaction[] = [
-  {
-    id: "smp-01",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "352.50",
-    paymentId: "pay-smp-01",
-    reason: "ElectroCo electricity bill (Meter 849201)",
-    createdAt: "2026-12-16T14:20:00+02:00",
-  },
-  {
-    id: "smp-02",
-    type: "TOP_UP",
-    direction: "CREDIT",
-    amount: "1500.00",
-    paymentId: null,
-    reason: "Visa card top-up (•••• 4242)",
-    createdAt: "2026-12-16T11:05:00+02:00",
-  },
-  {
-    id: "smp-03",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "250.00",
-    paymentId: "pay-smp-03",
-    reason: "AquaCo water bill — pending confirmation",
-    createdAt: "2026-12-16T09:40:00+02:00",
-  },
-  {
-    id: "smp-04",
-    type: "REFUND",
-    direction: "CREDIT",
-    amount: "184.00",
-    paymentId: "pay-smp-04",
-    reason: "Refund: NetCo fiber internet (failed biller ack)",
-    createdAt: "2026-12-15T19:15:00+02:00",
-  },
-  {
-    id: "smp-05",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "101.50",
-    paymentId: "pay-smp-05",
-    reason: "TopUpNet mobile recharge (011••••5678)",
-    createdAt: "2026-12-15T16:30:00+02:00",
-  },
-  {
-    id: "smp-06",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "422.50",
-    paymentId: "pay-smp-06",
-    reason: "ElectroCo electricity — Cairo North",
-    createdAt: "2026-12-14T18:10:00+02:00",
-  },
-  {
-    id: "smp-07",
-    type: "TOP_UP",
-    direction: "CREDIT",
-    amount: "2000.00",
-    paymentId: null,
-    reason: "Mastercard top-up (•••• 8819)",
-    createdAt: "2026-12-14T10:00:00+02:00",
-  },
-  {
-    id: "smp-08",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "242.50",
-    paymentId: "pay-smp-08",
-    reason: "AquaCo water — Giza residential",
-    createdAt: "2026-12-13T14:45:00+02:00",
-  },
-  {
-    id: "smp-09",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "304.00",
-    paymentId: "pay-smp-09",
-    reason: "NetCo VDSL 100Mbps monthly renewal",
-    createdAt: "2026-12-12T20:20:00+02:00",
-  },
-  {
-    id: "smp-10",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "51.00",
-    paymentId: "pay-smp-10",
-    reason: "TopUpNet mobile bundle",
-    createdAt: "2026-12-11T13:05:00+02:00",
-  },
-  {
-    id: "smp-11",
-    type: "TOP_UP",
-    direction: "CREDIT",
-    amount: "1200.00",
-    paymentId: null,
-    reason: "Visa card top-up (•••• 4242)",
-    createdAt: "2026-12-10T09:15:00+02:00",
-  },
-  {
-    id: "smp-12",
-    type: "REFUND",
-    direction: "CREDIT",
-    amount: "152.50",
-    paymentId: "pay-smp-12",
-    reason: "Refund: ElectroCo duplicate meter inquiry",
-    createdAt: "2026-12-09T17:50:00+02:00",
-  },
-  {
-    id: "smp-13",
-    type: "PAYMENT",
-    direction: "DEBIT",
-    amount: "292.50",
-    paymentId: "pay-smp-13",
-    reason: "AquaCo water — November cycle",
-    createdAt: "2026-12-08T11:30:00+02:00",
-  },
-  {
-    id: "smp-14",
-    type: "TOP_UP",
-    direction: "CREDIT",
-    amount: "1000.00",
-    paymentId: null,
-    reason: "Initial wallet funding (Card •••• 4242)",
-    createdAt: "2026-12-07T15:00:00+02:00",
-  },
-];
-
-const PREVIEW_SCENARIOS: Record<string, Payment> = {
-  Completed: {
-    paymentId: "pay-preview-completed",
-    reference: "PAY-9c42e81b-7d10-4b2a-9a14-6e8d91f203a4",
-    status: "COMPLETED",
-    totalAmount: "352.50",
-    message: "ElectroCo confirmed payment and issued receipt #EL-90421.",
-  },
-  "Pending confirmation": {
-    paymentId: "pay-preview-unknown",
-    reference: "PAY-44b19a0d-3c52-49e1-8b77-112a98cc5540",
-    status: "UNKNOWN",
-    totalAmount: "250.00",
-    message: "The biller has yet to confirm the payment. Funds remain held.",
-  },
-  Failed: {
-    paymentId: "pay-preview-failed",
-    reference: "PAY-71d2c08e-1a90-4f3b-b321-889014de22c1",
-    status: "FAILED",
-    totalAmount: "184.00",
-    failureReason: "The biller declined the payment.",
-  },
-  Rejected: {
-    paymentId: "pay-preview-rejected",
-    reference: "PAY-af11cef9-c64e-4652-abc8-d3cacfe9724d",
-    status: "REJECTED",
-    totalAmount: "250.00",
-    failureReason: "INSUFFICIENT_FUNDS",
-  },
-  Refunded: {
-    paymentId: "pay-preview-refunded",
-    reference: "PAY-33e8a712-901f-4488-9021-547ca11088b2",
-    status: "REFUNDED",
-    totalAmount: "184.00",
-    message: "Held funds were returned to your available wallet balance.",
-  },
-};
-
 const REASON_EXPLANATIONS: Record<string, string> = {
   INSUFFICIENT_FUNDS:
     "Your available wallet balance is lower than the payment total. Top up your wallet and try again.",
@@ -552,17 +380,16 @@ export function WalletApp() {
     [navHistory, setNavHistory] = useState<Page[]>([]);
   const [collapsed, setCollapsed] = useState(false),
     [drawer, setDrawer] = useState(false),
-    [preview, setPreview] = useState(false);
+    [preview, setPreview] = useState(false),
+    [previewCustomer, setPreviewCustomer] = useState<Customer | null>(null),
+    [previewLoading, setPreviewLoading] = useState(false),
+    [previewError, setPreviewError] = useState("");
   const [balance, setBalance] = useState<Balance | null>(null),
     [rows, setRows] = useState<Transaction[]>([]),
     [historyPage, setHistoryPage] = useState(0),
     [activityFilter, setActivityFilter] = useState<ActivityFilter>("ALL"),
     [historyLoading, setHistoryLoading] = useState(false),
     [historyError, setHistoryError] = useState("");
-  const [sampleBalance, setSampleBalance] = useState<Balance>(
-      INITIAL_SAMPLE_BALANCE,
-    ),
-    [sampleRows, setSampleRows] = useState<Transaction[]>(INITIAL_SAMPLES);
   const [revision, setRevision] = useState(0),
     [topUpOpen, setTopUpOpen] = useState(false),
     [amount, setAmount] = useState("");
@@ -582,15 +409,38 @@ export function WalletApp() {
       null,
     ),
     [topUpAttempt, setTopUpAttempt] = useState<Attempt<TopUp> | null>(null);
-  const [scenario, setScenario] = useState<string>("Completed");
   const [verificationSubmitted, setVerificationSubmitted] = useState(false);
   const lock = useRef(false),
     pane = useRef<HTMLElement>(null);
+
+  const activeAccount = preview ? previewCustomer : customer;
+  const storagePrefix = preview ? "paylink-preview" : "paylink";
 
   const service = billers
     .find((item) => item.id === billerId)
     ?.services.find((item) => item.id === serviceId);
   const selectedBiller = billers.find((item) => item.id === billerId);
+
+  function loadAccountRecovery(
+    account: Customer | null,
+    isPreviewAccount: boolean,
+  ) {
+    if (!account) {
+      setPaymentAttempt(null);
+      setTopUpAttempt(null);
+      setPayment(null);
+      return;
+    }
+    const prefix = isPreviewAccount ? "paylink-preview" : "paylink";
+    const pending = read<Attempt<Pay>>(`${prefix}-pay:${account.walletId}`);
+    setPaymentAttempt(pending);
+    setTopUpAttempt(
+      read<Attempt<TopUp>>(`${prefix}-topup:${account.walletId}`),
+    );
+    const result = read<Payment>(`${prefix}-result:${account.walletId}`);
+    setPayment(result);
+    if (pending || result) setPage("Pay bill");
+  }
 
   useEffect(() => {
     const hydrate = setTimeout(() => {
@@ -613,15 +463,15 @@ export function WalletApp() {
   }, []);
 
   useEffect(() => {
-    if (!customer || preview) return;
+    if (!activeAccount) return;
     let active = true;
     const start = setTimeout(() => {
       setHistoryLoading(true);
       setHistoryError("");
       Promise.all([
-        api<Balance>(`/wallets/${customer.walletId}/balance`),
+        api<Balance>(`/wallets/${activeAccount.walletId}/balance`),
         api<Transaction[]>(
-          `/wallets/${customer.walletId}/transactions?page=${historyPage}&size=10`,
+          `/wallets/${activeAccount.walletId}/transactions?page=${historyPage}&size=10`,
         ),
       ])
         .then(([nextBalance, activity]) => {
@@ -641,10 +491,10 @@ export function WalletApp() {
       active = false;
       clearTimeout(start);
     };
-  }, [customer, preview, historyPage, revision]);
+  }, [activeAccount, historyPage, revision]);
 
   useEffect(() => {
-    if (page !== "Pay bill" || preview || !customer) return;
+    if (page !== "Pay bill" || !activeAccount) return;
     let active = true;
     const start = setTimeout(() => {
       setCatalogLoading(true);
@@ -666,7 +516,7 @@ export function WalletApp() {
       active = false;
       clearTimeout(start);
     };
-  }, [page, preview, customer, catalogRefresh]);
+  }, [page, activeAccount, catalogRefresh]);
 
   function navigate(next: Page, options?: { resetSub?: boolean }) {
     if (lock.current) return;
@@ -786,8 +636,8 @@ export function WalletApp() {
 
   function saveTopUp(attempt: Attempt<TopUp> | null) {
     setTopUpAttempt(attempt);
-    if (!customer) return;
-    const key = "paylink-topup:" + customer.walletId;
+    if (!activeAccount) return;
+    const key = `${storagePrefix}-topup:${activeAccount.walletId}`;
     if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
     else sessionStorage.removeItem(key);
   }
@@ -803,29 +653,7 @@ export function WalletApp() {
       return;
     }
 
-    if (preview) {
-      const added = Number(normalized ?? "0");
-      const nextAvail = (Number(sampleBalance.available) + added).toFixed(2);
-      setSampleBalance((prev) => ({ ...prev, available: nextAvail }));
-      setSampleRows((prev) => [
-        {
-          id: "smp-" + Date.now(),
-          type: "TOP_UP",
-          direction: "CREDIT",
-          amount: normalized ?? "0.00",
-          paymentId: null,
-          reason: "Sample card top-up (•••• 4242)",
-          createdAt: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
-      setAmount("");
-      setTopUpOpen(false);
-      toast.success(`Added ${money(normalized ?? "0.00")} to sample wallet.`);
-      return;
-    }
-
-    if (!customer) return;
+    if (!activeAccount) return;
     void run(async () => {
       const ref = topUpAttempt?.key ?? crypto.randomUUID();
       const attempt = beginAttempt<TopUp>(
@@ -842,7 +670,7 @@ export function WalletApp() {
       const tid = toast.loading("Processing card top-up…");
       try {
         const next = await api<Balance>(
-          `/wallets/${customer.walletId}/top-ups`,
+          `/wallets/${activeAccount.walletId}/top-ups`,
           attempt.payload,
         );
         saveTopUp(null);
@@ -873,13 +701,13 @@ export function WalletApp() {
 
   function inquire(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!customer) return;
+    if (!activeAccount) return;
     void run(async () => {
       setQuote(null);
       const tid = toast.loading("Checking bill with biller…");
       try {
         const nextQuote = await api<Inquiry>("/payments/inquiry", {
-          customerId: customer.customerId,
+          customerId: activeAccount.customerId,
           billerId,
           serviceId,
           customerInput: fields,
@@ -895,26 +723,26 @@ export function WalletApp() {
 
   function savePayment(attempt: Attempt<Pay> | null) {
     setPaymentAttempt(attempt);
-    if (!customer) return;
-    const key = "paylink-pay:" + customer.walletId;
+    if (!activeAccount) return;
+    const key = `${storagePrefix}-pay:${activeAccount.walletId}`;
     if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
     else sessionStorage.removeItem(key);
   }
 
   function rememberPayment(result: Payment | null) {
     setPayment(result);
-    if (!customer) return;
-    const key = "paylink-result:" + customer.walletId;
+    if (!activeAccount) return;
+    const key = `${storagePrefix}-result:${activeAccount.walletId}`;
     if (result) sessionStorage.setItem(key, JSON.stringify(result));
     else sessionStorage.removeItem(key);
   }
 
   function pay() {
-    if (!customer || (!quote && !paymentAttempt)) return;
+    if (!activeAccount || (!quote && !paymentAttempt)) return;
     void run(async () => {
       const attempt = beginAttempt(paymentAttempt, {
-        customerId: customer.customerId,
-        walletId: customer.walletId,
+        customerId: activeAccount.customerId,
+        walletId: activeAccount.walletId,
         billerId,
         serviceId,
         billAmount: quote?.billAmount ?? "",
@@ -1002,19 +830,14 @@ export function WalletApp() {
       new FormData(event.currentTarget).get("documentRef") ?? "",
     );
 
-    if (preview) {
-      setVerificationSubmitted(true);
-      toast.success(`Sample verification request submitted (${documentRef}).`);
-      return;
-    }
-
-    if (!customer) return;
+    if (!activeAccount) return;
     void run(async () => {
       const tid = toast.loading("Submitting verification request…");
       try {
-        await api(`/customers/${customer.customerId}/verification-requests`, {
-          documentRef,
-        });
+        await api(
+          `/customers/${activeAccount.customerId}/verification-requests`,
+          { documentRef },
+        );
         setVerificationSubmitted(true);
         setNotice("Verification request submitted.");
         toast.success("Verification request submitted for review.", { id: tid });
@@ -1023,6 +846,24 @@ export function WalletApp() {
         throw e;
       }
     });
+  }
+
+  async function loadPreviewAccount() {
+    setPreviewLoading(true);
+    setPreviewError("");
+    const tid = toast.loading("Loading isolated preview wallet…");
+    try {
+      const account = await api<Customer>("/preview/account");
+      setPreviewCustomer(account);
+      loadAccountRecovery(account, true);
+      toast.success("Preview wallet ready (reseeded on deploy).", { id: tid });
+    } catch (e) {
+      const msg = messageOf(e);
+      setPreviewError(msg);
+      toast.error(msg, { id: tid });
+    } finally {
+      setPreviewLoading(false);
+    }
   }
 
   function switchMode() {
@@ -1036,9 +877,23 @@ export function WalletApp() {
     setNotice("");
     setHistoryPage(0);
     setActivityFilter("ALL");
-    toast.info(
-      entering ? "Entered preview mode (sample data)." : "Returned to live wallet.",
-    );
+    setQuote(null);
+    setBalance(null);
+    setRows([]);
+    if (entering) {
+      if (previewCustomer) {
+        loadAccountRecovery(previewCustomer, true);
+        toast.info("Switched to isolated preview wallet.");
+      } else {
+        setPaymentAttempt(null);
+        setTopUpAttempt(null);
+        setPayment(null);
+        void loadPreviewAccount();
+      }
+    } else {
+      loadAccountRecovery(customer, false);
+      toast.info("Returned to live wallet.");
+    }
   }
 
   const navList = (
@@ -1059,26 +914,27 @@ export function WalletApp() {
     </nav>
   );
 
-  const displaying = preview ? sampleBalance : balance;
-  const rawActivity = preview ? sampleRows : rows;
+  const displaying = balance;
   const filteredActivity =
     activityFilter === "ALL"
-      ? rawActivity
-      : rawActivity.filter((r) => r.type === activityFilter);
-  const pagedActivity = preview
-    ? filteredActivity.slice(historyPage * 10, historyPage * 10 + 10)
-    : filteredActivity;
+      ? rows
+      : activityFilter === "PAYMENT"
+        ? rows.filter((r) =>
+            ["HOLD_CAPTURED", "HOLD_CREATED", "PAYMENT", "PAYMENT_CHARGE"].includes(
+              r.type,
+            ),
+          )
+        : activityFilter === "REFUND"
+          ? rows.filter((r) => ["HOLD_RELEASED", "REFUND"].includes(r.type))
+          : rows.filter((r) => r.type === activityFilter);
 
   const subCrumb = (() => {
     if (page === "Wallet" && ready && !customer && !preview)
       return { label: "Open your wallet" };
-    if (page === "Pay bill" && !preview) {
+    if (page === "Pay bill") {
       if (payment) return { label: statusLabel(payment.status) };
       if (paymentAttempt) return { label: "Check submission" };
       if (quote) return { label: "Review payment" };
-    }
-    if (page === "Pay bill" && preview) {
-      return { label: scenario };
     }
     if (page === "Activity" && historyPage > 0) {
       return { label: `Page ${historyPage + 1}` };
@@ -1089,9 +945,7 @@ export function WalletApp() {
     return null;
   })();
 
-  const tierLabel = preview
-    ? "VERIFIED"
-    : customer?.verificationLevel || "BASIC";
+  const tierLabel = activeAccount?.verificationLevel || "BASIC";
 
   return (
     <div className={collapsed ? "shell collapsed" : "shell"}>
@@ -1235,16 +1089,22 @@ export function WalletApp() {
               </div>
             )}
 
-            {!ready ? (
+            {!ready || (preview && previewLoading) ? (
               <div className="state-card compact" role="status">
                 <div className="state-head">
                   <span className="state-icon">
                     <Loader2 size={20} className="spin" />
                   </span>
                   <div className="state-title-wrap">
-                    <h2>Loading wallet…</h2>
+                    <h2>
+                      {preview
+                        ? "Loading preview wallet…"
+                        : "Loading wallet…"}
+                    </h2>
                     <p className="muted">
-                      Preparing your PayLink session and balances.
+                      {preview
+                        ? "Connecting to the isolated preview ledger."
+                        : "Preparing your PayLink session and balances."}
                     </p>
                   </div>
                 </div>
@@ -1253,7 +1113,31 @@ export function WalletApp() {
                   <div className="skeleton-row" />
                 </div>
               </div>
-            ) : !customer && !preview ? (
+            ) : preview && previewError && !previewCustomer ? (
+              <div className="state-card compact danger" role="alert">
+                <div className="state-head">
+                  <span className="state-icon">
+                    <AlertCircle size={20} />
+                  </span>
+                  <div className="state-title-wrap">
+                    <h2>Preview wallet unavailable</h2>
+                    <p className="muted">{previewError}</p>
+                  </div>
+                </div>
+                <div className="actions">
+                  <Button
+                    variant="primary"
+                    onClick={() => void loadPreviewAccount()}
+                  >
+                    <RefreshCw size={15} />
+                    Retry
+                  </Button>
+                  <Button variant="ghost" onClick={switchMode}>
+                    Exit preview
+                  </Button>
+                </div>
+              </div>
+            ) : !activeAccount ? (
               <div className="form-card">
                 <form className="form in-card" onSubmit={register}>
                   <Label htmlFor="name">Full name</Label>
@@ -1367,7 +1251,7 @@ export function WalletApp() {
                       )}
                     </div>
 
-                    {!preview && historyError ? (
+                    {historyError ? (
                       <div className="state-card danger" role="alert">
                         <div className="state-head">
                           <span className="state-icon">
@@ -1391,7 +1275,7 @@ export function WalletApp() {
                           </Button>
                         </div>
                       </div>
-                    ) : !preview && historyLoading ? (
+                    ) : historyLoading ? (
                       <div className="skeleton-list" role="status">
                         <span className="muted">Loading transactions…</span>
                         <div className="skeleton-row" />
@@ -1402,8 +1286,8 @@ export function WalletApp() {
                       <ActivityList
                         rows={
                           page === "Wallet"
-                            ? pagedActivity.slice(0, 5)
-                            : pagedActivity
+                            ? filteredActivity.slice(0, 5)
+                            : filteredActivity
                         }
                         filtered={
                           page === "Activity" && activityFilter !== "ALL"
@@ -1417,16 +1301,9 @@ export function WalletApp() {
                     )}
 
                     {page === "Activity" &&
-                      (preview
-                        ? filteredActivity.length > 0
-                        : rows.length > 0 || historyPage > 0) && (
+                      (rows.length > 0 || historyPage > 0) && (
                         <div className="pagination">
-                          <span className="muted">
-                            Page {historyPage + 1}
-                            {preview
-                              ? ` of ${Math.max(1, Math.ceil(filteredActivity.length / 10))}`
-                              : ""}
-                          </span>
+                          <span className="muted">Page {historyPage + 1}</span>
                           <div className="pagination-controls">
                             <Button
                               disabled={historyPage === 0 || historyLoading}
@@ -1435,12 +1312,7 @@ export function WalletApp() {
                               Previous
                             </Button>
                             <Button
-                              disabled={
-                                preview
-                                  ? (historyPage + 1) * 10 >=
-                                    filteredActivity.length
-                                  : rows.length < 10 || historyLoading
-                              }
+                              disabled={rows.length < 10 || historyLoading}
                               onClick={() => setHistoryPage((i) => i + 1)}
                             >
                               Next
@@ -1452,42 +1324,7 @@ export function WalletApp() {
                 )}
 
                 {page === "Pay bill" &&
-                  (preview ? (
-                    <div className="activity-section" style={{ marginTop: 0 }}>
-                      <div className="form-card" style={{ marginBottom: 16 }}>
-                        <div className="form in-card">
-                          <Label htmlFor="scenario">
-                            Sample payment state
-                          </Label>
-                          <select
-                            className="field"
-                            id="scenario"
-                            value={scenario}
-                            onChange={(e) => {
-                              setScenario(e.target.value);
-                              toast.info(`Previewing: ${e.target.value}`);
-                            }}
-                          >
-                            {Object.keys(PREVIEW_SCENARIOS).map((state) => (
-                              <option key={state}>{state}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                      <PaymentStatusCard
-                        payment={
-                          PREVIEW_SCENARIOS[scenario] ??
-                          PREVIEW_SCENARIOS.Completed
-                        }
-                        isPreview
-                        onTopUp={() => {
-                          setError("");
-                          setTopUpOpen(true);
-                        }}
-                        onViewActivity={() => navigate("Activity")}
-                      />
-                    </div>
-                  ) : payment ? (
+                  (payment ? (
                     <PaymentStatusCard
                       payment={payment}
                       busy={busy}

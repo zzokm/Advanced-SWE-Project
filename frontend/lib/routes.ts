@@ -3,6 +3,7 @@ export function allowedRoute(method: string, path: string[]) {
   const [group, key, operation] = path;
   if (method === "GET") {
     if (group === "billers") return path.length === 1;
+    if (group === "preview") return path.length === 2 && key === "account";
     if (group === "payments" || group === "customers")
       return path.length === 2 && id.test(key);
     return (
@@ -13,6 +14,7 @@ export function allowedRoute(method: string, path: string[]) {
     );
   }
   if (method !== "POST") return false;
+  if (group === "preview") return path.length === 2 && key === "reset";
   if (group === "customers")
     return (
       path.length === 1 ||

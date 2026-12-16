@@ -167,13 +167,64 @@ for (const [status, text] of [
 test("preview is isolated, theme persists, and the shell has no document scroll", async ({
   page,
 }, info) => {
-  await page.route("**/api/v1/**", () => {
-    throw new Error("Preview must never call the live API");
+  const previewAccount = {
+    customerId: "00000000-0000-4000-8000-000000000101",
+    walletId: "00000000-0000-4000-8000-000000000201",
+    verificationLevel: "VERIFIED",
+    preview: true,
+  };
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/preview/account"))
+      return route.fulfill({ json: previewAccount });
+    if (path.endsWith(`/wallets/${previewAccount.walletId}/balance`))
+      return route.fulfill({
+        json: { available: "25793.75", held: "1713.75" },
+      });
+    if (path.endsWith(`/wallets/${previewAccount.walletId}/transactions`))
+      return route.fulfill({
+        json: Array.from({ length: 10 }, (_, idx) => ({
+          id: `prv-${idx}`,
+          type: idx % 3 === 0 ? "TOP_UP" : "HOLD_CAPTURED",
+          direction: idx % 3 === 0 ? "CREDIT" : "DEBIT",
+          amount: idx % 3 === 0 ? "6500.00" : "2452.50",
+          paymentId: null,
+          reason:
+            idx % 3 === 0
+              ? "Visa Platinum top-up"
+              : "ElectroCo electricity — New Cairo",
+          createdAt: "2026-12-16T10:00:00+02:00",
+        })),
+      });
+    if (path.endsWith("/billers"))
+      return route.fulfill({
+        json: [
+          {
+            id: "e",
+            code: "ELECTROCO",
+            name: "ElectroCo",
+            active: true,
+            services: [
+              {
+                id: "s",
+                name: "Electricity bill",
+                requiredInputFields: [
+                  { name: "meterNumber", label: "Meter number", required: true },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    throw new Error("Unexpected API route in preview test: " + path);
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Explore a sample wallet" }).click();
   await expect(page.locator(".preview-banner")).toHaveCount(0);
-  await expect(page.getByText("4,820.50 EGP")).toBeVisible();
+  await expect(page.getByText("25,793.75 EGP")).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("paylink-wallet")),
+  ).toBeNull();
   await page.getByRole("button", { name: "Toggle light or dark mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   if (info.project.name.startsWith("phone")) {
@@ -222,8 +273,7 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
     .locator(".balance")
     .getByRole("button", { name: "Pay bill" })
     .click();
-  await page.getByLabel("Sample payment state").selectOption("Failed");
-  await expect(page.getByText("The biller declined the payment.")).toBeVisible();
+  await expect(page.getByLabel("Biller", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Go back" }).click();
   await expect(
     page.getByRole("heading", { name: "Wallet", exact: true }),

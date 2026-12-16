@@ -24,6 +24,8 @@ server:
 paylink:
   payment:
     retry-scheduler-enabled: false
+  preview:
+    seed-on-startup: false
 
 management:
   endpoints:
