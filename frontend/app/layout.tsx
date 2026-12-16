@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
+import { Toaster } from "../components/sonner";
 import "./globals.css";
 
 const jakarta = localFont({
@@ -25,6 +26,7 @@ export default function Layout({
           disableTransitionOnChange
         >
           {children}
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

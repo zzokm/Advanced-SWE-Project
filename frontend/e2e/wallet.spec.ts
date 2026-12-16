@@ -170,7 +170,8 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Explore a sample wallet" }).click();
-  await expect(page.getByText("Sample data")).toBeVisible();
+  await expect(page.locator(".preview-banner")).toHaveCount(0);
+  await expect(page.getByText("4,820.50 EGP")).toBeVisible();
   await page.getByRole("button", { name: "Toggle light or dark mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   if (info.project.name.startsWith("phone")) {
@@ -219,10 +220,12 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
     .locator(".balance")
     .getByRole("button", { name: "Pay bill" })
     .click();
-  await page.getByLabel("TopUpNet outcome").selectOption("Failed");
+  await page.getByLabel("Sample payment state").selectOption("Failed");
+  await expect(page.getByText("The biller declined the payment.")).toBeVisible();
+  await page.getByRole("button", { name: "Go back" }).click();
   await expect(
-    page.getByRole("button", { name: "Request refund" }),
-  ).toBeDisabled();
+    page.getByRole("heading", { name: "Wallet", exact: true }),
+  ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("payment-preview.png"),
     fullPage: true,
