@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0f1115" stroke="#262932" stroke-width="2" />
+  <text
+    x="32"
+    y="41"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    font-size="27"
+    font-weight="700"
+    letter-spacing="-1"
+  >PL</text>
+</svg>

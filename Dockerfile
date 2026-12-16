@@ -2,10 +2,12 @@
 FROM maven:3.9.8-eclipse-temurin-21-alpine AS builder
 WORKDIR /build
 
-# Cache Maven dependencies
+# Cache Maven dependencies (fall back to Google Maven Central mirror on 429 rate limits)
 COPY pom.xml .
 RUN mvn dependency:go-offline -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5 || \
-    (sleep 10 && mvn dependency:go-offline -B -Dmaven.artifact.threads=1)
+    (mkdir -p /root/.m2 && \
+     printf '<settings><mirrors><mirror><id>google-maven-central</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>\n' > /root/.m2/settings.xml && \
+     mvn dependency:go-offline -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5)
 
 # Copy source and build jar
 COPY src ./src
