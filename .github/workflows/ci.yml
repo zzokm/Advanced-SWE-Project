@@ -62,8 +62,15 @@ jobs:
       - name: Check Formatting (Spotless)
         run: mvn spotless:check
 
-      - name: Run Unit & Integration Tests
-        run: mvn clean test
+      - name: Run Unit & Integration Tests and Coverage Gate (>70%)
+        run: mvn clean verify
+
+      - name: Upload Backend Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paylink-backend-coverage
+          path: target/site/jacoco/
 
       - name: Package Application JAR
         run: mvn package -DskipTests
