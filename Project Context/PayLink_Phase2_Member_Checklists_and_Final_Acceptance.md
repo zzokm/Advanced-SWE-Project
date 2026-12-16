@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-16 (Africa/Cairo). Checked against `origin/main` at `0e18cf2`, including merged PR #30; main CI run [#49661789493](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49661789493) passed. Open PR [#28](https://github.com/zzokm/Advanced-SWE-Project/pull/28) remains unmerged, requires review and has merge conflicts. See the canonical register for blockers, owners and remaining implementation details.
+**Status snapshot:** 2026-12-16 (Africa/Cairo). Checked against `origin/main` at `2952864`, including merged PR #31; main CI run [#49666570947](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49666570947) passed. Open PR [#28](https://github.com/zzokm/Advanced-SWE-Project/pull/28) remains unmerged, requires review and has merge conflicts. See the canonical register for blockers, owners and remaining implementation details.
 
 ## Keeping this checklist current
 
@@ -89,7 +89,7 @@ Owns catalog, adapters, three mock billers and TopUpNet callback integration. Re
 - [x] **Y-JOURNEY-01 — Register → top-up → inquiry → pay with ElectroCo, API/database evidence.** H2/API test and Compose runner are in merged [PR #27](https://github.com/zzokm/Advanced-SWE-Project/pull/27); main CI [#49661789493](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49661789493) passed the successful path. Failure/retry acceptance is tracked separately.
 
 - [ ] **UY-DEC-01 — ElectroCo v2 contract decision and approval (original ID U-DEC-01).** Yehia prepares the adapter requirements; team/instructor approval is needed for fields, signing, keys and rounding. See U-DEC-01 in the task register.
-- [ ] **UY-FE-01 — Implement the complete web frontend for demonstration (original ID U-FE-01).** Yehia owns the frontend. See U-FE-01 in the task register.
+- [~] **UY-FE-01 — Implement the complete web frontend for demonstration (original ID U-FE-01).** Variant D was approved and implemented in draft [PR #33](https://github.com/zzokm/Advanced-SWE-Project/pull/33). See U-FE-01 in the task register for validation and merge status.
 - [ ] **UY-DEP-01 — Deployment, health check and tested rollback (original ID U-DEP-01).** Yehia owns deployment and rollback evidence. See U-DEP-01 in the task register.
 - [x] **UY-TEST-01 — Biller API/database acceptance test slice (original ID U-TEST-01).** The register/top-up/inquiry/pay test is merged in [PR #27](https://github.com/zzokm/Advanced-SWE-Project/pull/27) and current main CI [#49661789493](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/49661789493) passed. This does not complete other modules' test slices or shared ownership under U-TEST-01.
 - [x] **UY-INT-01 — In-container register/top-up/inquiry/pay acceptance journey (original ID U-INT-01).** The Compose journey merged in [PR #27](https://github.com/zzokm/Advanced-SWE-Project/pull/27); main CI passed. See U-INT-01 in the task register.
@@ -134,7 +134,7 @@ The checkboxes below are overall acceptance gates. Their task IDs identify the c
 - [~] Keep money exact, ledger-derived and idempotent; enforce payment state rules and never release funds while Unknown. Main has exact-decimal ledger/payment operations; Unknown retry still resubmits instead of querying status. See R-WAL-02 and J-PAY-02. **IDs:** R-WAL-02, J-PAY-01/02.
 - [~] Configure section 2.6 fees, limits, commission, velocity, timeout, retries and rounding. Fee/limit rules and timeout are present; commission completion wiring and safe status-query retries remain incomplete. **IDs:** R-FEE-01/02, J-PAY-01/02.
 - [~] Document at least 20 REST endpoints in OpenAPI and deliver one asynchronous flow. Springdoc and 27 method-level endpoint mappings are present; callback sender exists, but PayLink callback application and lifecycle event publication remain incomplete. **IDs:** J-OPENAPI-01, Y-CB-01, A-EVT-01/A-BROKER-01.
-- [ ] Deliver the simple web frontend. **ID:** UY-FE-01.
+- [~] Deliver the simple web frontend. Variant D is implemented on the frontend branch with live Compose verification and merge pending. **ID:** UY-FE-01.
 
 ### Architecture, database and integration
 
