@@ -97,6 +97,9 @@ public class ElectroCoGateway implements BillerGateway {
             if ("POST".equals(method)) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
             else builder.GET();
             var response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (isTimeoutStatus(response.statusCode())) {
+                throw new BillerTimeoutException(billerCode(), null);
+            }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, null);
             }
@@ -116,6 +119,10 @@ public class ElectroCoGateway implements BillerGateway {
             if (cause instanceof TimeoutException || cause instanceof java.net.http.HttpTimeoutException) return true;
         }
         return false;
+    }
+
+    private static boolean isTimeoutStatus(int statusCode) {
+        return statusCode == 408 || statusCode == 504;
     }
 
     private static String required(Map<String, String> input, String field) {

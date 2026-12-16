@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | ElectroCo adapter mapping is in PR #22; payment-port and persistence propagation is in its stacked child PR |
-| Related | FR-22, FR-26, hard cases #2, #3, `docs/design/event-contract.md` |
+| Status | Provider-neutral code set/payment propagation merged in PRs #16 and #23; AquaCo/TopUpNet mappings merged in PR #27; main CI #49661789493 passed. Payment lifecycle event publication remains tracked by A-EVT-01. |
+| Related | FR-22, hard cases #2 and #3, A-EVT-01, `docs/design/event-contract.md` |
 
 Adapters must translate provider-specific failure values into this stable, provider-neutral set. Customer-facing messages use the text below and must never expose a biller's raw code or response body.
 
