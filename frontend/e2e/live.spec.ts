@@ -20,11 +20,9 @@ test("real Compose journey through ElectroCo on desktop and phone", async ({
     .getByRole("button", { name: "Pay bill" })
     .click();
   await page
-    .getByLabel("Biller", { exact: true })
-    .selectOption({ label: "ElectroCo" });
-  await page
-    .getByLabel("Service", { exact: true })
-    .selectOption({ label: "Electricity bill" });
+    .getByRole("group", { name: "Biller" })
+    .getByRole("button", { name: /ElectroCo/i })
+    .click();
   await page.locator('input[id^="bill-"]').fill("CI-METER-123456");
   await page.getByRole("button", { name: "Check bill" }).click();
   await page.getByRole("button", { name: "Confirm payment" }).click();

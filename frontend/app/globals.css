@@ -739,6 +739,77 @@ h3 {
 .preset-chip:hover:not(:disabled) {
   background: var(--hover);
 }
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 10px;
+}
+.choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--pane);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
+}
+.choice-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--muted);
+}
+.choice-btn[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--hover);
+  box-shadow: 0 0 0 1px var(--text);
+}
+.choice-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.choice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.choice-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.choice-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.choice-sub {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.2;
+}
+.service-direct-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--pane);
+  font-size: 13.5px;
+  font-weight: 600;
+}
 .tier-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

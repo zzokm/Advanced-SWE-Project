@@ -11,9 +11,12 @@ import {
   ArrowUpRight,
   Ban,
   Banknote,
+  Building2,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Droplets,
+  Flame,
   History,
   Loader2,
   Menu,
@@ -25,11 +28,15 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   Sun,
   Wallet,
+  Wifi,
   XCircle,
+  Zap,
 } from "lucide-react";
 import {
+  ApiError,
   api,
   beginAttempt,
   decimal,
@@ -93,6 +100,70 @@ const read = <T,>(key: string): T | null => {
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Please try again.";
+
+function isNotImplementedError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    if (error.status === 501 || error.status === 404) return true;
+    const msg = error.message.toLowerCase();
+    if (
+      msg.includes("not implemented") ||
+      msg.includes("unsupported") ||
+      msg.includes("route unavailable")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function showFailureToast(error: unknown, id?: string | number) {
+  const options = id !== undefined ? { id } : undefined;
+  if (isNotImplementedError(error)) {
+    toast.info("Not implemented.", options);
+    return;
+  }
+  toast.error(messageOf(error), options);
+}
+
+function BillerIcon({ biller }: { biller: Pick<Biller, "code" | "name"> }) {
+  const key = `${biller.code} ${biller.name}`.toLowerCase();
+  if (key.includes("electro") || key.includes("electric") || key.includes("power")) {
+    return <Zap size={18} />;
+  }
+  if (key.includes("aqua") || key.includes("water")) {
+    return <Droplets size={18} />;
+  }
+  if (key.includes("topup") || key.includes("mobile") || key.includes("telecom")) {
+    return <Smartphone size={18} />;
+  }
+  if (key.includes("gas") || key.includes("petro")) {
+    return <Flame size={18} />;
+  }
+  if (key.includes("net") || key.includes("internet") || key.includes("dsl")) {
+    return <Wifi size={18} />;
+  }
+  return <Building2 size={18} />;
+}
+
+function ServiceIcon({ name }: { name: string }) {
+  const key = name.toLowerCase();
+  if (key.includes("electric") || key.includes("power") || key.includes("meter")) {
+    return <Zap size={17} />;
+  }
+  if (key.includes("water")) {
+    return <Droplets size={17} />;
+  }
+  if (key.includes("mobile") || key.includes("top-up") || key.includes("topup")) {
+    return <Smartphone size={17} />;
+  }
+  if (key.includes("gas")) {
+    return <Flame size={17} />;
+  }
+  if (key.includes("internet") || key.includes("wifi") || key.includes("fiber")) {
+    return <Wifi size={17} />;
+  }
+  return <Receipt size={17} />;
+}
 
 const date = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
@@ -628,7 +699,7 @@ export function WalletApp() {
         setCustomer(account);
         toast.success("Wallet created and ready.", { id: tid });
       } catch (e) {
-        toast.error(messageOf(e), { id: tid });
+        showFailureToast(e, tid);
         throw e;
       }
     });
@@ -687,7 +758,7 @@ export function WalletApp() {
       } catch (e) {
         if (!uncertain(e)) {
           saveTopUp(null);
-          toast.error(messageOf(e), { id: tid });
+          showFailureToast(e, tid);
         } else {
           toast.info(
             "Connection interrupted. Retry the same top-up to verify.",
@@ -715,7 +786,7 @@ export function WalletApp() {
         setQuote(nextQuote);
         toast.success("Bill summary ready for review.", { id: tid });
       } catch (e) {
-        toast.error(messageOf(e), { id: tid });
+        showFailureToast(e, tid);
         throw e;
       }
     });
@@ -783,7 +854,7 @@ export function WalletApp() {
       } catch (e) {
         if (!uncertain(e)) {
           savePayment(null);
-          toast.error(messageOf(e), { id: tid });
+          showFailureToast(e, tid);
         } else {
           toast.info(
             "Submission status unclear. Retry safely with the same idempotency key.",
@@ -818,7 +889,7 @@ export function WalletApp() {
           toast.info(`Status: ${statusLabel(updated.status)}.`, { id: tid });
         }
       } catch (e) {
-        toast.error(messageOf(e), { id: tid });
+        showFailureToast(e, tid);
         throw e;
       }
     });
@@ -842,7 +913,7 @@ export function WalletApp() {
         setNotice("Verification request submitted.");
         toast.success("Verification request submitted for review.", { id: tid });
       } catch (e) {
-        toast.error(messageOf(e), { id: tid });
+        showFailureToast(e, tid);
         throw e;
       }
     });
@@ -1442,47 +1513,96 @@ export function WalletApp() {
 
                       <div className="form-card">
                         <form className="form in-card" onSubmit={inquire}>
-                          <Label htmlFor="biller">Biller</Label>
-                          <select
-                            id="biller"
-                            className="field"
-                            value={billerId}
-                            required
-                            disabled={busy}
-                            onChange={(e) => {
-                              setBillerId(e.target.value);
-                              setServiceId("");
-                              setFields({});
-                              setQuote(null);
-                            }}
+                          <Label>Biller</Label>
+                          <div
+                            className="choice-grid"
+                            role="group"
+                            aria-label="Biller"
                           >
-                            <option value="">Choose a biller</option>
-                            {billers.map((biller) => (
-                              <option key={biller.id} value={biller.id}>
-                                {biller.name}
-                              </option>
-                            ))}
-                          </select>
-                          <Label htmlFor="service">Service</Label>
-                          <select
-                            id="service"
-                            className="field"
-                            value={serviceId}
-                            required
-                            disabled={busy || !selectedBiller}
-                            onChange={(e) => {
-                              setServiceId(e.target.value);
-                              setFields({});
-                              setQuote(null);
-                            }}
-                          >
-                            <option value="">Choose a service</option>
-                            {selectedBiller?.services.map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.name}
-                              </option>
-                            ))}
-                          </select>
+                            {billers.map((biller) => {
+                              const selected = biller.id === billerId;
+                              return (
+                                <button
+                                  key={biller.id}
+                                  type="button"
+                                  className="choice-btn"
+                                  aria-pressed={selected}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setBillerId(biller.id);
+                                    setServiceId(
+                                      biller.services.length === 1
+                                        ? biller.services[0].id
+                                        : "",
+                                    );
+                                    setFields({});
+                                    setQuote(null);
+                                  }}
+                                >
+                                  <span className="choice-icon">
+                                    <BillerIcon biller={biller} />
+                                  </span>
+                                  <span className="choice-meta">
+                                    <span className="choice-name">
+                                      {biller.name}
+                                    </span>
+                                    <span className="choice-sub">
+                                      {biller.services.length === 1
+                                        ? biller.services[0].name
+                                        : `${biller.services.length} services`}
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {selectedBiller &&
+                          selectedBiller.services.length > 1 ? (
+                            <>
+                              <Label>Service</Label>
+                              <div
+                                className="choice-grid"
+                                role="group"
+                                aria-label="Service"
+                              >
+                                {selectedBiller.services.map((item) => {
+                                  const selected = item.id === serviceId;
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      className="choice-btn"
+                                      aria-pressed={selected}
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setServiceId(item.id);
+                                        setFields({});
+                                        setQuote(null);
+                                      }}
+                                    >
+                                      <span className="choice-icon">
+                                        <ServiceIcon name={item.name} />
+                                      </span>
+                                      <span className="choice-meta">
+                                        <span className="choice-name">
+                                          {item.name}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          ) : selectedBiller && service ? (
+                            <div className="form-pair">
+                              <Label>Service</Label>
+                              <div className="service-direct-pill">
+                                <ServiceIcon name={service.name} />
+                                <span>{service.name}</span>
+                              </div>
+                            </div>
+                          ) : null}
                           {service?.requiredInputFields.map((field) => (
                             <div className="form-pair" key={field.name}>
                               <Label htmlFor={"bill-" + field.name}>

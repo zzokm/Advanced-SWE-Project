@@ -98,11 +98,9 @@ async function quote(page: Page) {
     .getByRole("button", { name: "Pay bill" })
     .click();
   await page
-    .getByLabel("Biller", { exact: true })
-    .selectOption({ label: "ElectroCo" });
-  await page
-    .getByLabel("Service", { exact: true })
-    .selectOption({ label: "Electricity bill" });
+    .getByRole("group", { name: "Biller" })
+    .getByRole("button", { name: /ElectroCo/i })
+    .click();
   await page.getByLabel("Meter number").fill("123456");
   await page.getByRole("button", { name: "Check bill" }).click();
   await expect(
@@ -273,7 +271,7 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
     .locator(".balance")
     .getByRole("button", { name: "Pay bill" })
     .click();
-  await expect(page.getByLabel("Biller", { exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Biller" })).toBeVisible();
   await page.getByRole("button", { name: "Go back" }).click();
   await expect(
     page.getByRole("heading", { name: "Wallet", exact: true }),
@@ -344,4 +342,87 @@ test("shows a wallet read error and recovers on retry", async ({ page }) => {
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("100.00 EGP", { exact: true })).toBeVisible();
   await expect(page.getByText("No transactions yet")).toBeVisible();
+});
+
+test("biller icon buttons show multi-service choices or direct single service, and 501 shows Not implemented toast", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await page.route("**/api/v1/billers", async (route) => {
+    await route.fulfill({
+      json: [
+        {
+          id: "00000000-0000-0000-0000-000000000010",
+          name: "ElectroCo",
+          code: "ELECTROCO",
+          active: true,
+          services: [
+            {
+              id: "00000000-0000-0000-0000-000000000011",
+              name: "Electricity bill",
+              requiredInputFields: [
+                { name: "meterNumber", label: "Meter number", required: true },
+              ],
+            },
+          ],
+        },
+        {
+          id: "00000000-0000-0000-0000-000000000020",
+          name: "AquaCo",
+          code: "AQUACO",
+          active: true,
+          services: [
+            {
+              id: "00000000-0000-0000-0000-000000000021",
+              name: "Water bill",
+              requiredInputFields: [
+                { name: "accountNo", label: "Account number", required: true },
+              ],
+            },
+            {
+              id: "00000000-0000-0000-0000-000000000022",
+              name: "Meter inspection",
+              requiredInputFields: [
+                { name: "accountNo", label: "Account number", required: true },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+  await page.route("**/api/v1/payments/inquiry", async (route) => {
+    await route.fulfill({
+      status: 501,
+      json: { message: "Inquiry not implemented for this service" },
+    });
+  });
+
+  await register(page);
+  await page
+    .locator(".balance")
+    .getByRole("button", { name: "Pay bill" })
+    .click();
+
+  // Single-service biller selects its service directly without a second service button group
+  await page
+    .getByRole("group", { name: "Biller" })
+    .getByRole("button", { name: /ElectroCo/i })
+    .click();
+  await expect(page.getByRole("group", { name: "Service" })).toHaveCount(0);
+  await expect(page.getByLabel("Meter number")).toBeVisible();
+
+  // Multi-service biller displays service buttons below it
+  await page
+    .getByRole("group", { name: "Biller" })
+    .getByRole("button", { name: /AquaCo/i })
+    .click();
+  await expect(page.getByRole("group", { name: "Service" })).toBeVisible();
+  await page
+    .getByRole("group", { name: "Service" })
+    .getByRole("button", { name: /Water bill/i })
+    .click();
+  await page.getByLabel("Account number").fill("987654");
+  await page.getByRole("button", { name: "Check bill" }).click();
+  await expect(page.getByText("Not implemented.", { exact: true })).toBeVisible();
 });
