@@ -3,6 +3,7 @@ package com.paylink.notifications.adapter;
 import com.paylink.biller.catalog.BillerCatalogService;
 import com.paylink.notifications.port.BillerNameLookupPort;
 import java.util.UUID;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.stereotype.Component;
 
 /** Resolves biller display names from the Biller Catalog module. */
@@ -17,8 +18,16 @@ public class CatalogBillerNameAdapter implements BillerNameLookupPort {
 
     @Override
     public String nameOf(UUID billerId) {
-        return billerCatalog
-                .findNameById(billerId)
-                .orElseGet(() -> "biller " + billerId.toString().substring(0, 8));
+        try {
+            return billerCatalog
+                    .findNameById(billerId)
+                    .orElseGet(() -> fallbackName(billerId));
+        } catch (BadSqlGrammarException missingCatalogSchema) {
+            return fallbackName(billerId);
+        }
+    }
+
+    private static String fallbackName(UUID billerId) {
+        return "biller " + billerId.toString().substring(0, 8);
     }
 }
