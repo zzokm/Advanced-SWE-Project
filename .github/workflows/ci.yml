@@ -90,6 +90,9 @@ jobs:
       - name: Verify Register, Top-Up, Inquiry and ElectroCo Payment Journey
         run: python scripts/compose_journey.py
 
+      - name: Verify application image rollback and health recovery
+        run: python scripts/compose_rollback_rehearsal.py
+
       - name: Verify live browser payments on desktop and phone
         working-directory: frontend
         env:
@@ -98,9 +101,6 @@ jobs:
           mv test-results fixture-test-results
           mv playwright-report fixture-playwright-report
           npm run test:e2e
-
-      - name: Verify application image rollback and health recovery
-        run: python scripts/compose_rollback_rehearsal.py
 
       - name: Rehearse frontend configuration rollback
         run: bash scripts/frontend_rollback_rehearsal.sh
