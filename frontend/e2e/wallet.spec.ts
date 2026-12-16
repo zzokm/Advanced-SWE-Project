@@ -207,7 +207,10 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
   expect(await page.locator(".toolbar").boundingBox()).toEqual(toolbar);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.locator(".pane").evaluate((element) => element.scrollTo(0, 0));
-  await page.setViewportSize({width:info.project.name.startsWith("phone")?390:1440,height:900});
+  await page.setViewportSize({
+    width: info.project.name.startsWith("phone") ? 390 : 1440,
+    height: 900,
+  });
   await page.screenshot({
     path: info.outputPath("wallet-light.png"),
     fullPage: true,
@@ -226,4 +229,64 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
   });
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+test("lost top-up reply reuses its reference and does not allow a second click", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const submissions: (string | null)[] = [];
+  await page.route("**/api/v1/wallets/*/top-ups", async (route) => {
+    submissions.push(route.request().postData());
+    if (submissions.length === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.abort();
+      return;
+    }
+    await route.fulfill({ json: { available: "25.00", held: "0.00" } });
+  });
+  await register(page);
+  await page.getByRole("button", { name: "Top up", exact: true }).click();
+  await page.getByLabel("Amount (EGP)").fill("25");
+  const submit = page.getByRole("button", { name: "Confirm top-up" });
+  await submit.evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    (button as HTMLButtonElement).click();
+  });
+  await expect(
+    page.getByRole("button", { name: "Retry top-up" }),
+  ).toBeVisible();
+  expect(submissions).toHaveLength(1);
+  await page.reload();
+  await page.getByRole("button", { name: "Top up", exact: true }).click();
+  await expect(page.getByLabel("Amount (EGP)")).toBeDisabled();
+  await page.getByRole("button", { name: "Retry top-up" }).click();
+  await expect(
+    page.getByText("Top-up complete.", { exact: true }),
+  ).toBeVisible();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]).toBe(submissions[1]);
+});
+
+test("shows a wallet read error and recovers on retry", async ({ page }) => {
+  await fixtures(page);
+  let attempts = 0;
+  await page.route("**/api/v1/wallets/*/balance", async (route) => {
+    if (attempts++ === 0) {
+      await route.fulfill({
+        status: 503,
+        json: { message: "Wallet temporarily unavailable" },
+      });
+    } else {
+      await route.fulfill({ json: { available: "100.00", held: "0.00" } });
+    }
+  });
+  await register(page);
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Wallet temporarily unavailable" }),
+  ).toContainText("Wallet temporarily unavailable");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("100.00 EGP", { exact: true })).toBeVisible();
+  await expect(page.getByText("No transactions yet")).toBeVisible();
 });
