@@ -1,6 +1,7 @@
 package com.paylink.payment;
 
 import com.paylink.accounts.api.WalletOperations;
+import com.paylink.audit.api.AuditPort;
 import com.paylink.common.events.EventPublisher;
 import com.paylink.payment.biller.TimedBillerGateway;
 import com.paylink.payment.port.BillInquiryPort;
@@ -43,13 +44,14 @@ public class PaymentConfiguration {
             EventPublisher events,
             PaymentTransitionRecorder transitions,
             BillerCallRecorder billerCalls,
+            AuditPort audit,
             @Value("${paylink.payment.biller-timeout-ms:10000}") long billerTimeoutMillis) {
         // Every biller call goes through the section 2.6 timeout, so no adapter has to remember it.
         this.timedBillerGateway =
                 new TimedBillerGateway(rawBillerGateway, billerTimeoutMillis, billerCalls);
         return new PaymentService(
                 payments, wallet, fraud, fees, timedBillerGateway, billInquiry, limits, clock,
-                events, transitions);
+                events, audit, transitions);
     }
 
     @jakarta.annotation.PreDestroy

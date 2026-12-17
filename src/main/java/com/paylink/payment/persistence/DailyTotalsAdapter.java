@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * payments and ledger rows, never from a rate in configuration.
  */
 @Component
+@Primary
 public class DailyTotalsAdapter implements DailyTotalsPort {
 
     private final JdbcTemplate jdbc;
