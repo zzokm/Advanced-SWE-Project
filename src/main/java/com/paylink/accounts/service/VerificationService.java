@@ -6,6 +6,8 @@ import com.paylink.accounts.persistence.VerificationRequestEntity;
 import com.paylink.accounts.persistence.VerificationRequestRepository;
 import com.paylink.audit.api.AuditEntry;
 import com.paylink.audit.api.AuditPort;
+import com.paylink.config.Actor;
+import com.paylink.config.ActorContext;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,17 +61,14 @@ public class VerificationService {
             return view(request);
         }
         requirePending(request, "approve");
-        request.approve(adminId);
+        String actorId = resolveAdminId(adminId);
+        request.approve(actorId);
         findCustomer(request.getCustomerId()).markVerified();
-        audit.record(
-                new AuditEntry(
-                        "ADMIN",
-                        adminId,
-                        "VERIFICATION_APPROVED",
-                        "VERIFICATION_REQUEST",
-                        request.getId(),
-                        "Customer verification approved",
-                        "{\"customerId\":\"" + request.getCustomerId() + "\"}"));
+        auditAction(
+                "VERIFICATION_APPROVED",
+                actorId,
+                request,
+                "Customer verification approved");
         return view(request);
     }
 
@@ -84,17 +83,31 @@ public class VerificationService {
             return view(request);
         }
         requirePending(request, "reject");
-        request.reject(adminId, reason.trim());
-        audit.record(
-                new AuditEntry(
-                        "ADMIN",
-                        adminId,
-                        "VERIFICATION_REJECTED",
-                        "VERIFICATION_REQUEST",
-                        request.getId(),
-                        reason.trim(),
-                        "{\"customerId\":\"" + request.getCustomerId() + "\"}"));
+        String actorId = resolveAdminId(adminId);
+        request.reject(actorId, reason.trim());
+        auditAction("VERIFICATION_REJECTED", actorId, request, reason.trim());
         return view(request);
+    }
+
+    private static String resolveAdminId(String fallbackAdminId) {
+        return ActorContext.current().map(Actor::id).orElse(fallbackAdminId);
+    }
+
+    private void auditAction(
+            String action, String fallbackAdminId, VerificationRequestEntity request, String reason) {
+        AuditEntry entry =
+                ActorContext.current().isPresent()
+                        ? AuditEntry.byCurrentActor(
+                                action, "VERIFICATION_REQUEST", request.getId(), reason)
+                        : new AuditEntry(
+                                "ADMIN",
+                                fallbackAdminId,
+                                action,
+                                "VERIFICATION_REQUEST",
+                                request.getId(),
+                                reason,
+                                null);
+        audit.record(entry.withMetadata("{\"customerId\":\"" + request.getCustomerId() + "\"}"));
     }
 
     private void requirePending(VerificationRequestEntity request, String action) {

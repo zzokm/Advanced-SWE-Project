@@ -8,6 +8,9 @@ import com.paylink.accounts.persistence.CustomerRepository;
 import com.paylink.audit.persistence.AuditLogEntity;
 import com.paylink.audit.persistence.AuditLogRepository;
 import com.paylink.audit.service.AuditService;
+import com.paylink.config.Actor;
+import com.paylink.config.ActorContext;
+import com.paylink.config.Role;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,5 +132,21 @@ class VerificationServiceTest {
         VerificationView pending = service.submit(customerId, "doc-1");
         assertThatThrownBy(() -> service.reject(pending.requestId(), "admin-1", ""))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void usesValidatedActorContextIdentityForAuditWhenPresent() {
+        VerificationView pending = service.submit(customerId, "doc-1");
+        ActorContext.set(new Actor("real-admin", Role.ADMIN));
+        try {
+            service.approve(pending.requestId(), "spoofed-id");
+        } finally {
+            ActorContext.clear();
+        }
+
+        List<AuditLogEntity> entries = auditLogs.findByEntityId(pending.requestId());
+        assertThat(entries).hasSize(1);
+        assertThat(entries.get(0).getActorId()).isEqualTo("real-admin");
+        assertThat(entries.get(0).getActorType()).isEqualTo("ADMIN");
     }
 }

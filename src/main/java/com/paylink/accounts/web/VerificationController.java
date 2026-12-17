@@ -2,6 +2,11 @@ package com.paylink.accounts.web;
 
 import com.paylink.accounts.service.VerificationService;
 import com.paylink.accounts.service.VerificationView;
+import com.paylink.config.Actor;
+import com.paylink.config.ActorContext;
+import com.paylink.config.RequiresRole;
+import com.paylink.config.Role;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -30,19 +35,37 @@ public class VerificationController {
         return toResponse(verification.submit(customerId, request.documentRef()));
     }
 
-    /** The Admin is identified by a header until login exists. */
+    /** Admin approval (ADR-005). Uses validated ActorContext identity. */
+    @RequiresRole(Role.ADMIN)
+    @Operation(tags = "Admin", summary = "Approve customer verification")
     @PostMapping("/admin/verification-requests/{requestId}/approve")
     public VerificationResponse approve(
-            @PathVariable UUID requestId, @RequestHeader("X-Admin-Id") String adminId) {
-        return toResponse(verification.approve(requestId, adminId));
+            @PathVariable UUID requestId,
+            @RequestHeader(value = "X-Admin-Id", required = false) String adminId) {
+        Actor actor = requireConsistentAdmin(adminId);
+        return toResponse(verification.approve(requestId, actor.id()));
     }
 
+    /** Admin rejection (ADR-005). Uses validated ActorContext identity. */
+    @RequiresRole(Role.ADMIN)
+    @Operation(tags = "Admin", summary = "Reject customer verification")
     @PostMapping("/admin/verification-requests/{requestId}/reject")
     public VerificationResponse reject(
             @PathVariable UUID requestId,
-            @RequestHeader("X-Admin-Id") String adminId,
+            @RequestHeader(value = "X-Admin-Id", required = false) String adminId,
             @Valid @RequestBody RejectVerificationRequest request) {
-        return toResponse(verification.reject(requestId, adminId, request.reason()));
+        Actor actor = requireConsistentAdmin(adminId);
+        return toResponse(verification.reject(requestId, actor.id(), request.reason()));
+    }
+
+    private static Actor requireConsistentAdmin(String adminId) {
+        Actor actor =
+                ActorContext.current()
+                        .orElseThrow(() -> new IllegalStateException("Missing actor context"));
+        if (adminId != null && !adminId.isBlank() && !adminId.trim().equals(actor.id())) {
+            throw new IllegalArgumentException("X-Admin-Id does not match X-Actor-Id");
+        }
+        return actor;
     }
 
     private VerificationResponse toResponse(VerificationView view) {
