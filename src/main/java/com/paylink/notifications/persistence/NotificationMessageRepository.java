@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/** JPA repository for stored notification messages and idempotent per-channel lookup (FR-22). */
 public interface NotificationMessageRepository
         extends JpaRepository<NotificationMessageEntity, UUID> {
 

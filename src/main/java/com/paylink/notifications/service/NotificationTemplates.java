@@ -56,7 +56,8 @@ public class NotificationTemplates {
             throw new IllegalArgumentException("No notification template: " + templateKey);
         }
         for (Map.Entry<String, String> value : values.entrySet()) {
-            text = text.replace("{" + value.getKey() + "}", value.getValue());
+            String replacement = value.getValue() == null ? "" : value.getValue();
+            text = text.replace("{" + value.getKey() + "}", replacement);
         }
         return text;
     }
