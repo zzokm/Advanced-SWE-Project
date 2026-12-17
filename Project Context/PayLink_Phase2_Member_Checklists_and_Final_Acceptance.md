@@ -39,7 +39,7 @@ Owns customers, verification, wallet, ledger, holds, top-ups, refund wallet work
 - [x] **R-WAL-04 — Wallet concurrency and hard case #4.** Concurrent hold protection and WalletConcurrencyTest are on main via [PR #28](https://github.com/zzokm/Advanced-SWE-Project/pull/28). [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100) passed.
 - [x] **R-FEE-01 — Fixed, percentage, tiered and promotional fee strategies/configuration (FR-16).** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
 - [x] **R-FEE-02 — 40% agent commission after completed payment only (FR-17).** Completion accounting and exactly-once commission wiring are on main via [PR #28](https://github.com/zzokm/Advanced-SWE-Project/pull/28). [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100) passed.
-- [ ] **R-REF-01 — Wallet side of approved completed-payment refund (FR-27).**
+- [ ] **R-REF-01 — Wallet side of approved completed-payment refund (FR-27).** Credit the full charged amount once through the ledger after support approval; test duplicate approval and balances.
 - [ ] **R-TDD-01 — Ledger-balance TDD evidence.** Show failing test → implementation → cleanup in history.
 - [x] **R-STR-01 — Strategy pattern note.** Strategy note and code map are merged in [PR #28](https://github.com/zzokm/Advanced-SWE-Project/pull/28).
 - [~] **R-INT-01 — Wallet API/database integration evidence.** Wallet persistence and concurrency are tested, including WalletConcurrencyTest in [PR #28](https://github.com/zzokm/Advanced-SWE-Project/pull/28). Shared cross-module evidence is in [PR #42](https://github.com/zzokm/Advanced-SWE-Project/pull/42) and [PR #43](https://github.com/zzokm/Advanced-SWE-Project/pull/43). Confirm independent wallet API/database acceptance coverage under U-TEST-01.
@@ -56,14 +56,14 @@ Owns inquiry/pay orchestration, payment lifecycle, idempotency, retries and frau
 - [x] **J-PAY-01 — Inquiry/payment persistence, idempotency, state machine, hold/charge/release, limits and fraud (FR-8–13, FR-18–19).** Baseline merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); bill-amount-only fix merged in [PR #21](https://github.com/zzokm/Advanced-SWE-Project/pull/21) (`d6d00ba`).
 - [x] **J-PAY-02 — Unknown status-query retries after 1/5/15 minutes (FR-13; hard case #2).** Query-only Unknown retries with audit/events and retained holds on timeout are merged in [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41). [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100) passed.
 - [x] **J-CB-01 — Idempotent payment-state update operation for TopUpNet callback (FR-14; hard case #6).** Transactional idempotent callback state application is merged in [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41); signed success, failure and duplicate integration tests pass in [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100).
-- [ ] **J-REF-01 — Payment side of approved completed-payment refund.** Keep `Completed` final.
+- [ ] **J-REF-01 — Payment-side refund requests (FR-27).** Persist linked requests, check ownership and eligibility, prevent duplicates and expose status. Keep Completed final; full refunds only.
 - [~] **J-INT-01 — Payment API/database integration journey/tests.** Payment persistence, idempotency, retry and callback tests are present, including TopUpNetCallbackIntegrationTest in [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41) and PaymentEventsAuditIntegrationTest in [PR #43](https://github.com/zzokm/Advanced-SWE-Project/pull/43). Confirm the payment API/database acceptance slice under U-TEST-01.
 - [x] **J-OPENAPI-01 — OpenAPI for at least 20 REST endpoints.** Springdoc is in merged [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); current `main` has 27 method-level REST endpoint mappings, above the 20-endpoint minimum. Refresh the generated specification as endpoints change.
 - [ ] **J-TDD-01 — Payment-state TDD evidence.** Show failing test → implementation → cleanup.
 - [x] **J-PAT-01 — State and Chain of Responsibility pattern notes.** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
 
 - [~] **UJ-DEC-02 — TopUpNet callback contract and implementation alignment (original ID U-DEC-02).** Yehia adopted the mock contract and [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41) merged the receiver, state update and duplicate audit/event handling. Record team/instructor ratification of callback conventions; ADR-005 separately records trusted role headers. See U-DEC-02 in the task register.
-- [ ] **UJ-DEC-03 — FR-27 refund scope and ownership decision (original ID U-DEC-03).** Joy and Roaa to propose payment/wallet behavior; team or instructor approval remains required. See U-DEC-03 in the task register.
+- [x] **UJ-DEC-03 — FR-27 decision (original ID U-DEC-03).** User approved full refunds only with support approval, a separate linked refund and an idempotent wallet credit. Joy and Roaa retain their module tasks. Yehia owns support endpoints. See the register.
 - [~] **UJ-TEST-01 — Payment API/database test slice under shared ownership (original ID U-TEST-01).** Payment callback and event/audit integration tests are merged in PRs #41 and #43. Confirm the payment API/database slice under U-TEST-01. See the task register.
 - [~] **UJ-INT-01 — Payment slice of complete API/database journey (original ID U-INT-01).** The Compose journey and payment callback integration passed main CI. Full shared acceptance coordination remains under U-TEST-01. See the task register.
 - [ ] **UJ-PERF-01 — Measure sustained 100 payments/second for one minute (original ID U-PERF-01).** Joy leads the payment load test and records results. See U-PERF-01 in the task register.
@@ -114,6 +114,10 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 - [x] **UA-DEC-04 — Admin authorization and audit convention decision (original ID U-DEC-04).** ADR-005 records team acceptance of trusted actor headers. Support and admin role enforcement is merged through [PR #30](https://github.com/zzokm/Advanced-SWE-Project/pull/30), [PR #40](https://github.com/zzokm/Advanced-SWE-Project/pull/40) and [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41). Headers provide attribution and role checks, not authenticated identity. See U-DEC-04 in the task register.
 - [x] **UA-REPORT-01 — Coordinate demo, final tag and upload readiness (original ID U-REPORT-01).** Andrew's Phase 2 report contribution is recorded in [andrew-phase-2-contribution.md](../docs/report/andrew-phase-2-contribution.md); Joy owns assembling the final report, demo, tag and upload. See U-REPORT-01 in the task register.
 
+## Yehia — adopted support work
+
+- [ ] **UY-REF-01 — Support refund review and approval API (FR-27).** Add authorized review, approval and rejection, audit actor/reason/time, and idempotent approval integration. Test duplicate approval, rejection and unauthorized access. Yehia owns this previously unassigned task (original ID U-REF-01). See the task register for dependencies.
+
 ## Scope and discussion items
 
 - [x] Schema baseline — at least 10 tables with checked-in migrations; the merged main baseline has 12 tables.
@@ -130,8 +134,8 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 - [~] Deliver wallet, catalog, payments, fees, notifications and reconciliation with persistence. Core modules, commission wiring and callbacks are merged. Refund policy and remaining audit verification are open. **IDs:** R-WAL-01–04, R-FEE-01/02, Y-CB-01, J-PAY-01/02, A-NOT-01, A-REC-01.
 - [x] Demonstrate registration, top-up, inquiry and payment through ElectroCo and known failure release. Payment and Compose tests pass in [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100). **IDs:** Y-JOURNEY-01, J-PAY-01, Y-AQUA-01, UY-INT-01.
 - [x] Demonstrate ElectroCo, AquaCo and TopUpNet adapters and callback handling through [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41). **IDs:** Y-ELE-01, Y-AQUA-01, Y-TOP-01, Y-CB-01. Contract ratification remains under U-DEC-02.
-- [~] Implement FR-1–FR-26 and document decisions on Could items FR-27/28. Refund scope and ownership remain open under U-DEC-03; NetCo scope is not recorded. **IDs:** U-DEC-03, A-SUP-01.
-- [~] Keep money exact, ledger-derived and idempotent; preserve Unknown holds. Commission, retry and callback wiring are merged in PRs #28 and #41. Complete FR-27 decision before any completed-payment refund work. **IDs:** R-WAL-02, R-FEE-02, J-PAY-02.
+- [~] Implement FR-1–FR-26 and document decisions on Could items FR-27/28. Full-refund policy is approved under U-DEC-03; implementation remains open under R-REF-01, J-REF-01 and UY-REF-01; NetCo scope is not recorded. **IDs:** U-DEC-03, A-SUP-01.
+- [~] Keep money exact, ledger-derived and idempotent; preserve Unknown holds. Commission, retry and callback wiring are merged in PRs #28 and #41. Full-refund policy approved; implementation remains open. **IDs:** R-WAL-02, R-FEE-02, J-PAY-02.
 - [x] Document at least 20 REST endpoints in OpenAPI and deliver an asynchronous flow. Callback and broker integration are merged in PRs #41 and #43. **IDs:** J-OPENAPI-01, A-EVT-01, A-BROKER-01.
 - [x] Deliver the web frontend. PR #33 merged the approved variant D; browser checks pass on main. **ID:** UY-FE-01.
 

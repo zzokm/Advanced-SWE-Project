@@ -444,12 +444,12 @@ function ThemeSwitch() {
   );
 }
 
-export function WalletApp() {
+export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boolean }) {
   const [ready, setReady] = useState(false),
     [customer, setCustomer] = useState<Customer | null>(null),
     [page, setPage] = useState<Page>("Wallet"),
     [navHistory, setNavHistory] = useState<Page[]>([]);
-  const [collapsed, setCollapsed] = useState(false),
+  const [collapsed, setCollapsed] = useState(initialCollapsed),
     [drawer, setDrawer] = useState(false),
     [preview, setPreview] = useState(false),
     [previewCustomer, setPreviewCustomer] = useState<Customer | null>(null),
@@ -527,7 +527,6 @@ export function WalletApp() {
         setPayment(result);
         if (pending || result) setPage("Pay bill");
       }
-      setCollapsed(read<boolean>("paylink-collapsed") ?? false);
       setReady(true);
     }, 0);
     return () => clearTimeout(hydrate);
@@ -665,7 +664,7 @@ export function WalletApp() {
   function toggleSidebar() {
     const value = !collapsed;
     setCollapsed(value);
-    sessionStorage.setItem("paylink-collapsed", JSON.stringify(value));
+    document.cookie = `paylink-collapsed=${value}; Path=/; SameSite=Lax`;
   }
 
   async function run(action: () => Promise<void>) {
@@ -1244,7 +1243,7 @@ export function WalletApp() {
                     <Button variant="primary" disabled={busy}>
                       {busy ? "Creating wallet…" : "Create wallet"}
                     </Button>
-                    <Button type="button" variant="ghost" onClick={switchMode}>
+                    <Button type="button" variant="secondary" className="sample-wallet-button" onClick={switchMode}>
                       Explore a sample wallet
                     </Button>
                   </div>
