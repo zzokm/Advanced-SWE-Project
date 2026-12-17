@@ -149,6 +149,12 @@ jobs:
       (needs.backend-ci.result == 'success' || needs.backend-ci.result == 'skipped') &&
       (needs.frontend-ci.result == 'success' || needs.frontend-ci.result == 'skipped')
     runs-on: ubuntu-latest
+    env:
+      # Ephemeral CI-only credentials shared by the application and biller mocks.
+      ELECTROCO_VERSION: v2
+      ELECTROCO_V2_SIGNING_KEY: ci-electroco-signing-fixture
+      TOPUPNET_CALLBACK_SECRET: ci-topupnet-callback-fixture
+      TOPUPNET_CALLBACK_DELAY_SECONDS: "2"
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -169,6 +175,12 @@ jobs:
           PAYLINK_RABBITMQ_PASSWORD: ci-config-validation
           PAYLINK_DEMO_PASSWORD: ci-config-validation
         run: docker compose -f docker-compose.yml -f docker-compose.dokploy.yml config --quiet
+
+      - name: Verify Biller Mock Contracts
+        run: |
+          python -m unittest discover -s mocks/electroco
+          python -m unittest discover -s mocks/aquaco
+          python -m unittest discover -s mocks/topupnet
 
       - name: Build Backend and Frontend Images
         run: docker compose build
