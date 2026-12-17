@@ -30,6 +30,8 @@ import com.paylink.reconciliation.port.PaymentOutcome;
 import com.paylink.reconciliation.port.PaymentSnapshot;
 import com.paylink.reconciliation.service.ReconciliationService;
 import com.paylink.support.port.AccountBlockPort;
+import com.paylink.support.port.DailyTotals;
+import com.paylink.support.port.DailyTotalsPort;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -75,6 +77,7 @@ class CrossModuleAdaptersIntegrationTest {
     @Autowired ReconciliationService reconciliationService;
     @Autowired AccountBlockPort accountBlocks;
     @Autowired VelocityFraudCheck velocityFraudCheck;
+    @Autowired DailyTotalsPort dailyTotals;
     @Autowired Clock clock;
 
     @BeforeEach
@@ -244,6 +247,7 @@ class CrossModuleAdaptersIntegrationTest {
     void supportSearchAndDailyTotals() throws Exception {
         OffsetDateTime now = OffsetDateTime.now(clock);
         LocalDate todayCairo = now.atZoneSameInstant(CAIRO).toLocalDate();
+        DailyTotals baseline = dailyTotals.totalsFor(todayCairo);
 
         UUID customerId = UUID.randomUUID();
         UUID walletId = UUID.randomUUID();
@@ -303,10 +307,19 @@ class CrossModuleAdaptersIntegrationTest {
                                 .header("X-Actor-Id", "admin-1")
                                 .header("X-Actor-Role", "ADMIN"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.completedCount").value(1))
-                .andExpect(jsonPath("$.completedAmount").value("202.50"))
-                .andExpect(jsonPath("$.feesEarned").value("2.50"))
-                .andExpect(jsonPath("$.commissionsPaid").value("1.00"));
+                .andExpect(jsonPath("$.completedCount").value(baseline.completedCount() + 1))
+                .andExpect(
+                        jsonPath("$.completedAmount")
+                                .value(addMoney(baseline.completedAmount(), "202.50")))
+                .andExpect(
+                        jsonPath("$.feesEarned").value(addMoney(baseline.feesEarned(), "2.50")))
+                .andExpect(
+                        jsonPath("$.commissionsPaid")
+                                .value(addMoney(baseline.commissionsPaid(), "1.00")));
+    }
+
+    private static String addMoney(String base, String delta) {
+        return new BigDecimal(base).add(new BigDecimal(delta)).toPlainString();
     }
 
     private static Payment newPayment(

@@ -55,16 +55,33 @@ public class TopUpNetCallbackAuditService {
 
         UUID referenceEntityId = UUID.nameUUIDFromBytes(command.paymentReference().getBytes());
         if (!seenEventIds.add(command.callbackEventId())) {
+            UUID entityId = callbackState.findPaymentId(command).orElse(referenceEntityId);
             audit.record(
                     AuditEntry.bySystem(
                             "CALLBACK_DUPLICATE_IGNORED",
                             "PAYMENT",
-                            referenceEntityId,
+                            entityId,
                             "Duplicate TopUpNet callback ignored: " + command.callbackEventId()));
             return new CallbackHandlingResult(true, ApplyStatus.ALREADY_FINAL);
         }
 
-        CallbackApplyResult applied = callbackState.applyVerifiedCallback(command);
+        CallbackApplyResult applied;
+        try {
+            applied = callbackState.applyVerifiedCallback(command);
+        } catch (RuntimeException exception) {
+            // A failed lookup or write must not consume the event id: a biller retry gets another chance.
+            seenEventIds.remove(command.callbackEventId());
+            throw exception;
+        }
+        if (applied.status() == ApplyStatus.ALREADY_FINAL) {
+            audit.record(
+                    AuditEntry.bySystem(
+                            "CALLBACK_DUPLICATE_IGNORED",
+                            "PAYMENT",
+                            applied.paymentId(),
+                            "Duplicate TopUpNet callback ignored: " + command.callbackEventId()));
+            return new CallbackHandlingResult(true, ApplyStatus.ALREADY_FINAL);
+        }
         audit.record(
                 AuditEntry.bySystem(
                         "CALLBACK_PROCESSED",
@@ -72,21 +89,23 @@ public class TopUpNetCallbackAuditService {
                         applied.paymentId(),
                         "TopUpNet callback " + command.callbackEventId() + " -> " + command.outcome()));
 
-        if (applied.status() != ApplyStatus.ALREADY_FINAL) {
-            publishCallbackEvent(command, applied);
-        }
+        publishCallbackEvent(command, applied);
         return new CallbackHandlingResult(false, applied.status());
     }
 
     private void publishCallbackEvent(CallbackCommand command, CallbackApplyResult applied) {
         OffsetDateTime now = OffsetDateTime.now(clock);
+        String paymentReference =
+                applied.paymentReference() == null || applied.paymentReference().isBlank()
+                        ? command.paymentReference()
+                        : applied.paymentReference();
         if (command.outcome() == CallbackOutcome.COMPLETED) {
             events.publish(
                     EventEnvelope.of(
                             EventNames.PAYMENT_COMPLETED,
                             new PaymentCompletedPayload(
                                     applied.paymentId(),
-                                    command.paymentReference(),
+                                    paymentReference,
                                     applied.customerId(),
                                     applied.walletId(),
                                     applied.agentId(),
@@ -104,7 +123,7 @@ public class TopUpNetCallbackAuditService {
                             EventNames.PAYMENT_FAILED,
                             new PaymentFailedPayload(
                                     applied.paymentId(),
-                                    command.paymentReference(),
+                                    paymentReference,
                                     applied.customerId(),
                                     applied.walletId(),
                                     applied.agentId(),
@@ -113,8 +132,12 @@ public class TopUpNetCallbackAuditService {
                                     applied.billAmount(),
                                     applied.feeAmount(),
                                     applied.totalAmount(),
-                                    command.failureCode(),
-                                    command.failureReason(),
+                                    applied.failureCode() == null
+                                            ? command.failureCode()
+                                            : applied.failureCode(),
+                                    applied.failureReason() == null
+                                            ? command.failureReason()
+                                            : applied.failureReason(),
                                     "CALLBACK",
                                     now)));
         }

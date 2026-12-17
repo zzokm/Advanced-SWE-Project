@@ -35,6 +35,16 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepositoryPort {
     }
 
     @Override
+    public Optional<Payment> findByReference(String reference) {
+        return repository.findByReference(reference).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<Payment> findByBillerExternalRef(String externalReference) {
+        return repository.findFirstByBillerExternalRef(externalReference).map(this::toDomain);
+    }
+
+    @Override
     public Payment save(Payment payment) {
         PaymentEntity entity = repository.findById(payment.getId()).orElseGet(PaymentEntity::new);
         copy(payment, entity);

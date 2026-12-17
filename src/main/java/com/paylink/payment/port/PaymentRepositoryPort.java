@@ -12,6 +12,16 @@ public interface PaymentRepositoryPort {
 
     Optional<Payment> findById(UUID paymentId);
 
+    /** Looks up a payment by the PayLink reference sent to the biller. */
+    default Optional<Payment> findByReference(String reference) {
+        return Optional.empty();
+    }
+
+    /** Looks up a payment by the biller/provider reference stored after an accepted request. */
+    default Optional<Payment> findByBillerExternalRef(String externalReference) {
+        return Optional.empty();
+    }
+
     Payment save(Payment payment);
 
     /** UNKNOWN payments whose next retry time has arrived, oldest first. */

@@ -321,6 +321,7 @@ public class PaymentService {
             }
             case TIMEOUT -> {
                 if (payment.getStatus() == PaymentStatus.SENT_TO_BILLER) {
+                    payment.markBillerExternalRef(result.externalReference());
                     payment.setFailureCode(stableFailureCode(
                             result.failureCode() == null ? "BILLER_TIMEOUT" : result.failureCode()));
                     move(payment, PaymentStatus.UNKNOWN, "Biller timeout - pending confirmation");
@@ -371,11 +372,9 @@ public class PaymentService {
             return toResult(payment, "Retry not due yet");
         }
 
-        // Retries must resend the same bill amount, never the total including the fee.
+        // Query the existing outcome; never resubmit a second payment for an UNKNOWN reference.
         BillerPaymentResult result =
-                billerGateway.submitPayment(
-                        payment.getBillerId(), payment.getServiceId(), payment.getReference(),
-                        payment.getBillAmount(), payment.getCustomerInput());
+                billerGateway.queryStatus(payment.getBillerId(), payment.getReference());
         if (result.status() == BillerGatewayPort.BillerPaymentStatus.TIMEOUT) {
             scheduleNextRetry(payment);
             return toResult(payments.save(payment), "Still unknown after retry");
@@ -571,14 +570,14 @@ public class PaymentService {
                 payment.getFailureReason());
     }
 
-    private static String stableFailureCode(String code) {
+    static String stableFailureCode(String code) {
         return switch (code == null ? "" : code) {
             case "BILLER_REFUSED", "BILLER_ERROR", "BILLER_TIMEOUT", "INVALID_BILLER_RESPONSE" -> code;
             default -> "BILLER_REFUSED";
         };
     }
 
-    private static String safeFailureReason(String code, String ignoredProviderReason) {
+    static String safeFailureReason(String code, String ignoredProviderReason) {
         return switch (code) {
             case "BILLER_ERROR" -> "The biller returned an error; your payment is being checked.";
             case "BILLER_TIMEOUT" -> "The biller did not respond; your payment is being checked.";

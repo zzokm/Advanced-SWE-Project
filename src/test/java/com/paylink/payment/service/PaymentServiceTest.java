@@ -256,16 +256,17 @@ class PaymentServiceTest {
         assertThat(repo.findById(unknown.getId()).orElseThrow().getStatus())
                 .isEqualTo(PaymentStatus.COMPLETED);
         assertThat(wallet.chargeCalls.get()).isEqualTo(1);
-        assertThat(biller.submitCalls.get()).isEqualTo(1);
+        assertThat(biller.submitCalls.get()).isZero();
+        assertThat(biller.queryCalls.get()).isEqualTo(1);
     }
 
     @Test
-    void retryingAnUnknownPaymentSendsTheBillAmountNotTheTotalToTheBiller() {
+    void retryingAnUnknownPaymentQueriesStatusInsteadOfResubmitting() {
         Payment unknown =
                 Payment.rehydrate(
                         UUID.randomUUID(),
-                        "PAY-RETRY-AMOUNT",
-                        "idem-retry-amount",
+                        "PAY-RETRY-STATUS",
+                        "idem-retry-status",
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         UUID.randomUUID(),
@@ -284,9 +285,54 @@ class PaymentServiceTest {
         repo.save(unknown);
         biller.next = BillerPaymentResult.confirmed("EXT-RETRY");
 
-        service.retryUnknown(unknown.getId());
+        PaymentResult result = service.retryUnknown(unknown.getId());
 
-        assertThat(biller.lastAmount).isEqualByComparingTo("350.00");
+        assertThat(result.status()).isEqualTo(PaymentStatus.COMPLETED);
+        assertThat(biller.submitCalls.get()).isZero();
+        assertThat(biller.queryCalls.get()).isEqualTo(1);
+        assertThat(biller.lastQueriedReference).isEqualTo("PAY-RETRY-STATUS");
+        assertThat(publishedEvents).hasSize(1);
+        assertThat(publishedEvents.getFirst().eventName()).isEqualTo(EventNames.PAYMENT_COMPLETED);
+        PaymentCompletedPayload payload =
+                (PaymentCompletedPayload) publishedEvents.getFirst().payload();
+        assertThat(payload.resolvedBy()).isEqualTo("RETRY");
+    }
+
+    @Test
+    void retryingAnUnknownPaymentThatTheBillerRefusedRefundsAndPublishesFailed() {
+        Payment unknown = dueUnknownPayment();
+        repo.save(unknown);
+        biller.next = BillerPaymentResult.refused("BILLER_REFUSED", "Declined on status query");
+
+        PaymentResult result = service.retryUnknown(unknown.getId());
+
+        assertThat(result.status()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(wallet.releaseCalls.get()).isEqualTo(1);
+        assertThat(biller.submitCalls.get()).isZero();
+        assertThat(publishedEvents).hasSize(1);
+        assertThat(publishedEvents.getFirst().eventName()).isEqualTo(EventNames.PAYMENT_FAILED);
+        PaymentFailedPayload payload = (PaymentFailedPayload) publishedEvents.getFirst().payload();
+        assertThat(payload.resolvedBy()).isEqualTo("RETRY");
+        assertThat(payload.failureCode()).isEqualTo("BILLER_REFUSED");
+    }
+
+    @Test
+    void retryingAnUnknownPaymentThatIsStillUnansweredSchedulesTheNextRetry() {
+        Payment unknown = dueUnknownPayment();
+        repo.save(unknown);
+        int retriesBefore = unknown.getRetryCount();
+        biller.next = BillerPaymentResult.timeout("Still pending");
+
+        PaymentResult result = service.retryUnknown(unknown.getId());
+
+        assertThat(result.status()).isEqualTo(PaymentStatus.UNKNOWN);
+        assertThat(biller.submitCalls.get()).isZero();
+        assertThat(biller.queryCalls.get()).isEqualTo(1);
+        Payment saved = repo.findById(unknown.getId()).orElseThrow();
+        assertThat(saved.getRetryCount()).isEqualTo(retriesBefore + 1);
+        assertThat(saved.getNextRetryAt())
+                .isEqualTo(OffsetDateTime.parse("2026-12-09T10:05:00Z"));
+        assertThat(publishedEvents).isEmpty();
     }
 
     @Test
@@ -321,7 +367,8 @@ class PaymentServiceTest {
         assertThat(processed).isEqualTo(1);
         assertThat(repo.findById(notDue.getId()).orElseThrow().getStatus())
                 .isEqualTo(PaymentStatus.UNKNOWN);
-        assertThat(biller.submitCalls.get()).isEqualTo(1);
+        assertThat(biller.submitCalls.get()).isZero();
+        assertThat(biller.queryCalls.get()).isEqualTo(1);
     }
 
     @Test
@@ -478,6 +525,22 @@ class PaymentServiceTest {
         }
 
         @Override
+        public Optional<Payment> findByReference(String reference) {
+            return byId.values().stream()
+                    .filter(payment -> payment.getReference().equals(reference))
+                    .findFirst();
+        }
+
+        @Override
+        public Optional<Payment> findByBillerExternalRef(String externalReference) {
+            return byId.values().stream()
+                    .filter(
+                            payment ->
+                                    externalReference.equals(payment.getBillerExternalRef()))
+                    .findFirst();
+        }
+
+        @Override
         public Payment save(Payment payment) {
             byId.put(payment.getId(), payment);
             byKey.put(payment.getIdempotencyKey(), payment.getId());
@@ -589,7 +652,9 @@ class PaymentServiceTest {
     private static final class FakeBillerGateway implements BillerGatewayPort {
         BillerPaymentResult next = BillerPaymentResult.confirmed("EXT");
         AtomicInteger submitCalls = new AtomicInteger();
+        AtomicInteger queryCalls = new AtomicInteger();
         BigDecimal lastAmount;
+        String lastQueriedReference;
         Map<String, String> lastInput = Map.of();
         RuntimeException validationFailure;
 
@@ -611,6 +676,13 @@ class PaymentServiceTest {
                 Map<String, String> customerInput) {
             lastInput = customerInput;
             return submitPayment(billerId, reference, amount);
+        }
+
+        @Override
+        public BillerPaymentResult queryStatus(UUID billerId, String reference) {
+            queryCalls.incrementAndGet();
+            lastQueriedReference = reference;
+            return next;
         }
     }
 }

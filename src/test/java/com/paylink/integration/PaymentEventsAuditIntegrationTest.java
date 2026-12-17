@@ -24,26 +24,31 @@ import com.paylink.notifications.port.NotificationProviderPort;
 import com.paylink.notifications.service.NotificationDeliveryService;
 import com.paylink.payment.api.PaymentCommand;
 import com.paylink.payment.api.PaymentResult;
+import com.paylink.payment.domain.Payment;
 import com.paylink.payment.domain.PaymentStatus;
 import com.paylink.payment.port.BillerGatewayPort;
 import com.paylink.payment.port.BillerGatewayPort.BillerPaymentResult;
 import com.paylink.payment.port.BillerGatewayPort.BillerPaymentStatus;
 import com.paylink.payment.port.CallbackStatePort;
+import com.paylink.payment.port.CallbackStatePort.ApplyStatus;
 import com.paylink.payment.port.CallbackStatePort.CallbackCommand;
 import com.paylink.payment.port.CallbackStatePort.CallbackOutcome;
 import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.FraudCheckPort;
 import com.paylink.payment.port.FraudCheckPort.FraudDecision;
 import com.paylink.payment.port.PaymentLimitPort;
+import com.paylink.payment.port.PaymentRepositoryPort;
 import com.paylink.payment.service.PaymentService;
 import com.paylink.payment.service.TopUpNetCallbackAuditService;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.mockito.Mockito;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -117,6 +122,7 @@ class PaymentEventsAuditIntegrationTest {
     @Autowired NotificationAttemptRepository notificationAttempts;
     @Autowired AuditPort auditPort;
     @Autowired CallbackStatePort callbackStatePort;
+    @Autowired PaymentRepositoryPort payments;
     @Autowired Clock clock;
 
     @BeforeEach
@@ -197,23 +203,96 @@ class PaymentEventsAuditIntegrationTest {
 
         String eventId = "cb-evt-" + UUID.randomUUID();
         String paymentRef = "PAY-CB-" + UUID.randomUUID();
+        Payment payment = pendingPayment(paymentRef, "TOPUP-EXT-1");
+        payments.save(payment);
         CallbackCommand command =
                 new CallbackCommand(
-                        eventId, paymentRef, CallbackOutcome.COMPLETED, "TOPUP-EXT-1", null, null);
+                        eventId,
+                        paymentRef,
+                        CallbackOutcome.COMPLETED,
+                        "TOPUP-EXT-1",
+                        null,
+                        null);
 
         var first = callbackService.handleVerifiedCallback(command);
         var duplicate = callbackService.handleVerifiedCallback(command);
 
         assertThat(first.duplicate()).isFalse();
+        assertThat(first.applyStatus()).isEqualTo(ApplyStatus.APPLIED);
         assertThat(duplicate.duplicate()).isTrue();
+        assertThat(payments.findById(payment.getId()).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.COMPLETED);
+        Mockito.verify(wallet, Mockito.times(1)).charge(payment.getId());
         assertThat(recordingEvents.published).hasSize(1);
         assertThat(recordingEvents.published.getFirst().eventName())
                 .isEqualTo(EventNames.PAYMENT_COMPLETED);
 
-        UUID entityId = UUID.nameUUIDFromBytes(paymentRef.getBytes());
-        assertThat(auditLogs.findByEntityId(entityId))
+        assertThat(auditLogs.findByEntityId(payment.getId()))
                 .extracting(e -> e.getAction())
                 .contains("CALLBACK_PROCESSED", "CALLBACK_DUPLICATE_IGNORED");
+    }
+
+    @Test
+    @DisplayName("A-CB-01 (hard case #6): a second callback event for a final payment is ignored")
+    void secondCallbackEventForFinalPaymentIsIgnored() {
+        TopUpNetCallbackAuditService callbackService =
+                new TopUpNetCallbackAuditService(
+                        callbackStatePort, auditPort, recordingEvents, clock);
+        String paymentRef = "PAY-CB-DUP-" + UUID.randomUUID();
+        Payment payment = pendingPayment(paymentRef, "TOPUP-EXT-DUP");
+        payments.save(payment);
+
+        var first =
+                callbackService.handleVerifiedCallback(
+                        new CallbackCommand(
+                                "cb-evt-1-" + UUID.randomUUID(),
+                                paymentRef,
+                                CallbackOutcome.COMPLETED,
+                                "TOPUP-EXT-DUP",
+                                null,
+                                null));
+        var second =
+                callbackService.handleVerifiedCallback(
+                        new CallbackCommand(
+                                "cb-evt-2-" + UUID.randomUUID(),
+                                paymentRef,
+                                CallbackOutcome.COMPLETED,
+                                "TOPUP-EXT-DUP",
+                                null,
+                                null));
+
+        assertThat(first.duplicate()).isFalse();
+        assertThat(second.duplicate()).isTrue();
+        assertThat(second.applyStatus()).isEqualTo(ApplyStatus.ALREADY_FINAL);
+        Mockito.verify(wallet, Mockito.times(1)).charge(payment.getId());
+        assertThat(recordingEvents.published).hasSize(1);
+        assertThat(auditLogs.findByEntityId(payment.getId()))
+                .extracting(e -> e.getAction())
+                .contains("CALLBACK_PROCESSED", "CALLBACK_DUPLICATE_IGNORED");
+    }
+
+    private Payment pendingPayment(String reference, String providerReference) {
+        UUID customerId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        UUID billerId = UUID.randomUUID();
+        UUID serviceId = UUID.randomUUID();
+        Payment payment =
+                new Payment(
+                        UUID.randomUUID(),
+                        reference,
+                        "idem-" + reference,
+                        customerId,
+                        walletId,
+                        billerId,
+                        serviceId,
+                        null,
+                        new BigDecimal("50.00"),
+                        new BigDecimal("2.50"),
+                        new BigDecimal("52.50"),
+                        PaymentStatus.UNKNOWN,
+                        OffsetDateTime.now(clock));
+        payment.markBillerExternalRef(providerReference);
+        return payment;
     }
 
     @Test
