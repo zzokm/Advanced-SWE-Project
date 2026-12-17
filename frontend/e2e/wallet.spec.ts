@@ -426,3 +426,35 @@ test("biller icon buttons show multi-service choices or direct single service, a
   await page.getByRole("button", { name: "Check bill" }).click();
   await expect(page.getByText("Not implemented.", { exact: true })).toBeVisible();
 });
+
+test("mobile top-up sends the normalized amount through inquiry and payment", async ({ page }) => {
+  await fixtures(page);
+  const inputs: unknown[] = [];
+  await page.route("**/api/v1/billers", route => route.fulfill({ json: [{
+    id: "t", code: "TOPUPNET", name: "TopUpNet", active: true,
+    services: [{ id: "s", name: "Mobile top-up", requiredInputFields: [
+      { name: "mobileNumber", label: "Mobile number", required: true },
+      { name: "amount", label: "Top-up amount", required: false },
+    ] }],
+  }] }));
+  await page.route("**/api/v1/payments/inquiry", async route => {
+    inputs.push(route.request().postDataJSON().customerInput);
+    await route.fulfill({ json: { billAmount: "25.00", feeAmount: "1.00", totalAmount: "26.00", remainingDailyLimit: "500.00" } });
+  });
+  await page.route("**/api/v1/payments", async route => {
+    inputs.push(route.request().postDataJSON().customerInput);
+    await route.fulfill({ json: { paymentId: "p", reference: "PAY-TOPUP", status: "UNKNOWN", totalAmount: "26.00" } });
+  });
+  await register(page);
+  await page.locator(".balance").getByRole("button", { name: "Pay bill" }).click();
+  await page.getByRole("group", { name: "Biller" }).getByRole("button", { name: /TopUpNet/i }).click();
+  await page.getByLabel("Mobile number").fill("01012345678");
+  await page.getByLabel("Top-up amount").fill("25");
+  await page.getByRole("button", { name: "Check bill" }).click();
+  await page.getByRole("button", { name: "Confirm payment" }).click();
+  await expect(page.getByText("PAY-TOPUP", { exact: true })).toBeVisible();
+  expect(inputs).toEqual([
+    { mobileNumber: "01012345678", amount: "25.00" },
+    { mobileNumber: "01012345678", amount: "25.00" },
+  ]);
+});

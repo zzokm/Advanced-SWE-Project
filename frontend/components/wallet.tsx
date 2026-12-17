@@ -773,6 +773,18 @@ export function WalletApp() {
   function inquire(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!activeAccount) return;
+    let input = fields;
+    if (selectedBiller?.code === "TOPUPNET") {
+      const normalized = decimal(fields.amount ?? "");
+      if (!normalized) {
+        const message = "Enter a valid top-up amount with up to two decimal places.";
+        setError(message);
+        toast.error(message);
+        return;
+      }
+      input = { ...fields, amount: normalized };
+      setFields(input);
+    }
     void run(async () => {
       setQuote(null);
       const tid = toast.loading("Checking bill with biller…");
@@ -781,7 +793,7 @@ export function WalletApp() {
           customerId: activeAccount.customerId,
           billerId,
           serviceId,
-          customerInput: fields,
+          customerInput: input,
         });
         setQuote(nextQuote);
         toast.success("Bill summary ready for review.", { id: tid });
@@ -1610,7 +1622,8 @@ export function WalletApp() {
                               </Label>
                               <Input
                                 id={"bill-" + field.name}
-                                required={field.required}
+                                required={field.required || (selectedBiller?.code === "TOPUPNET" && field.name === "amount")}
+                                inputMode={field.name === "amount" ? "decimal" : undefined}
                                 disabled={busy}
                                 value={fields[field.name] ?? ""}
                                 onChange={(e) => {
