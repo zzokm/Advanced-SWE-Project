@@ -104,3 +104,7 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 Main is `e3ad144` and [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100) passed. PRs #28, #32, #33, #34, #40, #41, #42, #43, #44 and #45 are merged. No open PRs were found.
 
 An item requiring a team decision or independent evidence remains open until that evidence is recorded.
+
+### Frontend follow-up
+
+The frontend follow-up branch adds TopUpNet amount validation and normalization, sidebar motion and error feedback. Desktop and phone fixture tests pass. Live callback completion still requires a configured shared secret.
