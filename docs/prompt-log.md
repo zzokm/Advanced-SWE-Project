@@ -112,3 +112,5 @@
 
 | 2026-12-18 | Yehia Elzokm | Incident regression follow-up | ChatGPT / GPT-6 | Check the failed backend CI and fix the cause. | Identified preview payments being picked up by accounting recovery, excluded the dedicated preview wallet, and added a regression assertion. Full backend suite passed with 360 tests and 4 skipped. | Fixed: awaiting PR CI and review. |
 | 2026-12-18 | Yehia | Biller verification | Codex | Finish the remaining biller and frontend verification tasks in a draft PR. | Added CI-only signed ElectroCo v2 and TopUpNet callback browser verification, mock contract tests and refreshed task evidence. | Pending CI and external ratification. |
+
+| 2026-12-18 | Yehia | Deployment configuration | Codex | Configure Dokploy biller signing and callback secrets and document the changes. | Generated separate secrets in Dokploy, enabled v2 and redeployed. Public routing returned 404 and remains unverified. | Accepted for review; routing requires investigation. |
