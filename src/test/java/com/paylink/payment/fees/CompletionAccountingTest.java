@@ -12,9 +12,11 @@ import com.paylink.payment.port.PaymentCompletionListener;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
 class CompletionAccountingTest {
@@ -23,6 +25,18 @@ class CompletionAccountingTest {
     @Autowired WalletOperations wallet;
     @Autowired WalletRepository wallets;
     @Autowired SystemWalletService systemWallets;
+    @Autowired JdbcTemplate jdbc;
+
+    private UUID paymentId;
+
+    /** Tests share one database, so remove the ledger lines this test created. */
+    @AfterEach
+    void cleanUp() {
+        if (paymentId != null) {
+            jdbc.update(
+                    "delete from ledger_entries where correlation_id = ?", paymentId.toString());
+        }
+    }
 
     @Test
     void payLinkKeepsTheFeeAndTheAgentGetsFortyPercentOnce() {
@@ -36,6 +50,8 @@ class CompletionAccountingTest {
                         UUID.randomUUID(), UUID.randomUUID(), agentId,
                         new BigDecimal("350.00"), new BigDecimal("2.50"), new BigDecimal("352.50"),
                         PaymentStatus.COMPLETED, OffsetDateTime.now());
+
+        paymentId = payment.getId();
 
         accounting.onCompleted(payment);
         accounting.onCompleted(payment);
