@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.paylink.accounts.persistence.CustomerEntity;
 import com.paylink.accounts.persistence.CustomerRepository;
+import com.paylink.audit.persistence.AuditLogEntity;
+import com.paylink.audit.persistence.AuditLogRepository;
+import com.paylink.audit.service.AuditService;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,11 +21,12 @@ import org.springframework.context.annotation.Import;
             "spring.flyway.enabled=false",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
-@Import(VerificationService.class)
+@Import({VerificationService.class, AuditService.class})
 class VerificationServiceTest {
 
     @Autowired VerificationService service;
     @Autowired CustomerRepository customers;
+    @Autowired AuditLogRepository auditLogs;
 
     UUID customerId;
 
@@ -58,6 +63,10 @@ class VerificationServiceTest {
 
         assertThat(approved.status()).isEqualTo("APPROVED");
         assertThat(levelOfCustomer()).isEqualTo("VERIFIED");
+        List<AuditLogEntity> entries = auditLogs.findByEntityId(pending.requestId());
+        assertThat(entries).hasSize(1);
+        assertThat(entries.get(0).getActorId()).isEqualTo("admin-1");
+        assertThat(entries.get(0).getAction()).isEqualTo("VERIFICATION_APPROVED");
     }
 
     @Test
@@ -68,6 +77,7 @@ class VerificationServiceTest {
         VerificationView again = service.approve(pending.requestId(), "admin-1");
 
         assertThat(again.status()).isEqualTo("APPROVED");
+        assertThat(auditLogs.findByEntityId(pending.requestId())).hasSize(1);
     }
 
     @Test
@@ -79,6 +89,11 @@ class VerificationServiceTest {
         assertThat(rejected.status()).isEqualTo("REJECTED");
         assertThat(levelOfCustomer()).isEqualTo("BASIC");
         assertThat(service.submit(customerId, "doc-2").status()).isEqualTo("PENDING");
+        List<AuditLogEntity> entries = auditLogs.findByEntityId(pending.requestId());
+        assertThat(entries).hasSize(1);
+        assertThat(entries.get(0).getActorId()).isEqualTo("admin-1");
+        assertThat(entries.get(0).getAction()).isEqualTo("VERIFICATION_REJECTED");
+        assertThat(entries.get(0).getReason()).isEqualTo("Blurry photo");
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.paylink.audit.service.AuditService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -21,7 +22,7 @@ import org.springframework.context.annotation.Import;
             "spring.flyway.enabled=false",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
-@Import({WalletHistoryService.class, WalletService.class})
+@Import({WalletHistoryService.class, WalletService.class, AuditService.class})
 class WalletHistoryServiceTest {
 
     @Autowired WalletHistoryService history;

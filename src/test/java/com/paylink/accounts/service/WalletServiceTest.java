@@ -7,7 +7,11 @@ import com.paylink.accounts.api.Balances;
 import com.paylink.accounts.api.HoldResult;
 import com.paylink.accounts.persistence.WalletEntity;
 import com.paylink.accounts.persistence.WalletRepository;
+import com.paylink.audit.persistence.AuditLogEntity;
+import com.paylink.audit.persistence.AuditLogRepository;
+import com.paylink.audit.service.AuditService;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,11 +24,12 @@ import org.springframework.context.annotation.Import;
             "spring.flyway.enabled=false",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
-@Import(WalletService.class)
+@Import({WalletService.class, AuditService.class})
 class WalletServiceTest {
 
     @Autowired WalletService service;
     @Autowired WalletRepository wallets;
+    @Autowired AuditLogRepository auditLogs;
 
     UUID walletId;
 
@@ -179,5 +184,32 @@ class WalletServiceTest {
 
         assertThatThrownBy(() -> service.hold(otherWallet, paymentId, money("100.00")))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void moneyMovementsWriteAuditEntriesWithoutDuplicatesOnReplay() {
+        service.credit(walletId, money("500.00"), "TOP_UP", "topup-audit-1");
+        service.credit(walletId, money("500.00"), "TOP_UP", "topup-audit-1");
+
+        UUID p1 = UUID.randomUUID();
+        service.hold(walletId, p1, money("100.00"));
+        service.hold(walletId, p1, money("100.00"));
+        service.charge(p1);
+        service.charge(p1);
+
+        UUID p2 = UUID.randomUUID();
+        service.hold(walletId, p2, money("50.00"));
+        service.release(p2);
+        service.release(p2);
+
+        List<AuditLogEntity> entries = auditLogs.findByEntityId(walletId);
+        assertThat(entries)
+                .extracting(AuditLogEntity::getAction)
+                .containsExactlyInAnyOrder(
+                        "WALLET_TOP_UP",
+                        "WALLET_HOLD_CREATED",
+                        "WALLET_HOLD_CAPTURED",
+                        "WALLET_HOLD_CREATED",
+                        "WALLET_HOLD_RELEASED");
     }
 }

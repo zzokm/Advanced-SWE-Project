@@ -4,6 +4,8 @@ import com.paylink.accounts.persistence.CustomerEntity;
 import com.paylink.accounts.persistence.CustomerRepository;
 import com.paylink.accounts.persistence.VerificationRequestEntity;
 import com.paylink.accounts.persistence.VerificationRequestRepository;
+import com.paylink.audit.api.AuditEntry;
+import com.paylink.audit.api.AuditPort;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +19,15 @@ public class VerificationService {
 
     private final CustomerRepository customers;
     private final VerificationRequestRepository requests;
+    private final AuditPort audit;
 
     public VerificationService(
-            CustomerRepository customers, VerificationRequestRepository requests) {
+            CustomerRepository customers,
+            VerificationRequestRepository requests,
+            AuditPort audit) {
         this.customers = customers;
         this.requests = requests;
+        this.audit = audit;
     }
 
     /** Submitting again while a request is pending returns that same request. */
@@ -55,6 +61,15 @@ public class VerificationService {
         requirePending(request, "approve");
         request.approve(adminId);
         findCustomer(request.getCustomerId()).markVerified();
+        audit.record(
+                new AuditEntry(
+                        "ADMIN",
+                        adminId,
+                        "VERIFICATION_APPROVED",
+                        "VERIFICATION_REQUEST",
+                        request.getId(),
+                        "Customer verification approved",
+                        "{\"customerId\":\"" + request.getCustomerId() + "\"}"));
         return view(request);
     }
 
@@ -70,6 +85,15 @@ public class VerificationService {
         }
         requirePending(request, "reject");
         request.reject(adminId, reason.trim());
+        audit.record(
+                new AuditEntry(
+                        "ADMIN",
+                        adminId,
+                        "VERIFICATION_REJECTED",
+                        "VERIFICATION_REQUEST",
+                        request.getId(),
+                        reason.trim(),
+                        "{\"customerId\":\"" + request.getCustomerId() + "\"}"));
         return view(request);
     }
 
