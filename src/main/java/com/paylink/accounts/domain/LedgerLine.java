@@ -14,4 +14,9 @@ public record LedgerLine(Bucket bucket, Direction direction, BigDecimal amount) 
             throw new IllegalArgumentException("amount must be positive");
         }
     }
+
+    /** The amount with its sign: a credit adds to the bucket, a debit takes away. */
+    public BigDecimal signedAmount() {
+        return direction == Direction.CREDIT ? amount : amount.negate();
+    }
 }
