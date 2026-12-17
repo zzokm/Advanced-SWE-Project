@@ -66,20 +66,86 @@ class VerificationControllerTest {
     }
 
     @Test
-    void approveReturnsApproved() throws Exception {
+    void approveWithAdminHeadersReturnsApproved() throws Exception {
         when(verification.approve(requestId, "admin-1"))
                 .thenReturn(new VerificationView(requestId, customerId, "APPROVED"));
 
         mvc.perform(
                         post("/api/v1/admin/verification-requests/{id}/approve", requestId)
+                                .header("X-Actor-Id", "admin-1")
+                                .header("X-Actor-Role", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void approveWithMatchingLegacyAdminHeaderSucceeds() throws Exception {
+        when(verification.approve(requestId, "admin-1"))
+                .thenReturn(new VerificationView(requestId, customerId, "APPROVED"));
+
+        mvc.perform(
+                        post("/api/v1/admin/verification-requests/{id}/approve", requestId)
+                                .header("X-Actor-Id", "admin-1")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "admin-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
     }
 
     @Test
-    void approveWithoutAdminHeaderReturns400() throws Exception {
+    void approveWithoutActorHeadersReturns401() throws Exception {
         mvc.perform(post("/api/v1/admin/verification-requests/{id}/approve", requestId))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectWithoutActorHeadersReturns401() throws Exception {
+        mvc.perform(
+                        post("/api/v1/admin/verification-requests/{id}/reject", requestId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Blurry photo\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void approveWithNonAdminRoleReturns403() throws Exception {
+        mvc.perform(
+                        post("/api/v1/admin/verification-requests/{id}/approve", requestId)
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "SUPPORT"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rejectWithNonAdminRoleReturns403() throws Exception {
+        mvc.perform(
+                        post("/api/v1/admin/verification-requests/{id}/reject", requestId)
+                                .header("X-Actor-Id", "cust-1")
+                                .header("X-Actor-Role", "CUSTOMER")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Blurry photo\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void approveWithConflictingIdentitiesReturns400() throws Exception {
+        mvc.perform(
+                        post("/api/v1/admin/verification-requests/{id}/approve", requestId)
+                                .header("X-Actor-Id", "admin-1")
+                                .header("X-Actor-Role", "ADMIN")
+                                .header("X-Admin-Id", "spoofed-admin"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectWithConflictingIdentitiesReturns400() throws Exception {
+        mvc.perform(
+                        post("/api/v1/admin/verification-requests/{id}/reject", requestId)
+                                .header("X-Actor-Id", "admin-1")
+                                .header("X-Actor-Role", "ADMIN")
+                                .header("X-Admin-Id", "spoofed-admin")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Blurry photo\"}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -87,7 +153,8 @@ class VerificationControllerTest {
     void rejectNeedsAReason() throws Exception {
         mvc.perform(
                         post("/api/v1/admin/verification-requests/{id}/reject", requestId)
-                                .header("X-Admin-Id", "admin-1")
+                                .header("X-Actor-Id", "admin-1")
+                                .header("X-Actor-Role", "ADMIN")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
                 .andExpect(status().isBadRequest());

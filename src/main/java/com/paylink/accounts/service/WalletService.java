@@ -11,6 +11,8 @@ import com.paylink.accounts.persistence.HoldRepository;
 import com.paylink.accounts.persistence.LedgerEntryEntity;
 import com.paylink.accounts.persistence.LedgerEntryRepository;
 import com.paylink.accounts.persistence.WalletRepository;
+import com.paylink.audit.api.AuditEntry;
+import com.paylink.audit.api.AuditPort;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
@@ -32,12 +34,17 @@ public class WalletService implements WalletOperations {
     private final WalletRepository wallets;
     private final HoldRepository holds;
     private final LedgerEntryRepository ledger;
+    private final AuditPort audit;
 
     public WalletService(
-            WalletRepository wallets, HoldRepository holds, LedgerEntryRepository ledger) {
+            WalletRepository wallets,
+            HoldRepository holds,
+            LedgerEntryRepository ledger,
+            AuditPort audit) {
         this.wallets = wallets;
         this.holds = holds;
         this.ledger = ledger;
+        this.audit = audit;
     }
 
     @Override
@@ -67,6 +74,11 @@ public class WalletService implements WalletOperations {
         ledger.save(
                 line(walletId, null, null, type, Direction.CREDIT, Bucket.AVAILABLE, normalizedAmount,
                         type.name(), reference));
+        recordAudit(
+                "WALLET_" + type.name(),
+                walletId,
+                type.name(),
+                "{\"amount\":\"" + normalizedAmount + "\",\"reference\":\"" + reference + "\"}");
     }
 
     @Override
@@ -102,6 +114,11 @@ public class WalletService implements WalletOperations {
         ledger.save(
                 line(walletId, paymentRef, hold.getId(), EntryType.HOLD_CREATED, Direction.CREDIT,
                         Bucket.HELD, normalizedAmount, "Funds held for payment", ref));
+        recordAudit(
+                "WALLET_HOLD_CREATED",
+                walletId,
+                "Funds held for payment",
+                "{\"paymentId\":\"" + paymentRef + "\",\"amount\":\"" + normalizedAmount + "\"}");
         return HoldResult.HELD;
     }
 
@@ -125,6 +142,11 @@ public class WalletService implements WalletOperations {
                 line(hold.getWalletId(), paymentRef, hold.getId(), EntryType.HOLD_RELEASED,
                         Direction.CREDIT, Bucket.AVAILABLE, hold.getAmount(), "Hold released",
                         ref));
+        recordAudit(
+                "WALLET_HOLD_RELEASED",
+                hold.getWalletId(),
+                "Hold released",
+                "{\"paymentId\":\"" + paymentRef + "\",\"amount\":\"" + hold.getAmount() + "\"}");
     }
 
     @Override
@@ -143,6 +165,11 @@ public class WalletService implements WalletOperations {
                 line(hold.getWalletId(), paymentRef, hold.getId(), EntryType.HOLD_CAPTURED,
                         Direction.DEBIT, Bucket.HELD, hold.getAmount(), "Payment charged",
                         paymentRef.toString()));
+        recordAudit(
+                "WALLET_HOLD_CAPTURED",
+                hold.getWalletId(),
+                "Payment charged",
+                "{\"paymentId\":\"" + paymentRef + "\",\"amount\":\"" + hold.getAmount() + "\"}");
     }
 
     private Balances balancesOf(UUID walletId) {
@@ -200,6 +227,12 @@ public class WalletService implements WalletOperations {
 
     private UUID requirePaymentId(UUID paymentId) {
         return Objects.requireNonNull(paymentId, "paymentId is required");
+    }
+
+    private void recordAudit(String action, UUID walletId, String reason, String metadata) {
+        audit.record(
+                AuditEntry.byCurrentActor(action, "WALLET", walletId, reason)
+                        .withMetadata(metadata));
     }
 
     private LedgerEntryEntity line(
