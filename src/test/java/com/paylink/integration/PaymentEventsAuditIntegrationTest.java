@@ -46,12 +46,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Verifies A-EVT-01 (payment lifecycle events -> Notifications listener), A-AUD-01 (payment audit
  * trail), and A-CB-01 (duplicate-safe TopUpNet callback audit/event convention).
  */
 @SpringBootTest
+@Transactional
 class PaymentEventsAuditIntegrationTest {
 
     @TestConfiguration
