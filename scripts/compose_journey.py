@@ -109,7 +109,7 @@ def main():
     admin_headers = {"X-Actor-Id": "admin-ci", "X-Actor-Role": "ADMIN"}
 
     history = call(f"/api/v1/support/payments/{payment['reference']}", headers=support_headers)
-    if history["status"] != "COMPLETED":
+    if history["payment"]["state"] != "COMPLETED":
         raise RuntimeError(f"Support payment lookup returned unexpected status: {history}")
 
     today = date.today().isoformat()
