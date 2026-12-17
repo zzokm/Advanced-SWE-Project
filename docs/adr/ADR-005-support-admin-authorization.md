@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted by Member D; pending team review |
-| Date | 2026-12-13 |
+| Status | Accepted by team (Option A) |
+| Date | 2026-12-16 |
 | Owner | Member D (Andrew), Support/Admin, Audit and configuration |
 | Related | FR-20, FR-21, FR-24, FR-25, FR-26, FR-28; `D5-user-stories.md`; ADR-002 |
 
@@ -53,7 +53,7 @@ Use **trusted request headers** (Option A).
 
 - Positive: the role criteria of FR-20, FR-21, FR-24, FR-26 and FR-28 can be tested; every admin action has an actor in the audit log; no change for other members' endpoints.
 - Negative: the trust boundary is the header, so these endpoints must not be exposed outside the local deployment.
-- Other modules may reuse the annotation. For example, the FR-6 catalog admin endpoints also require the Admin role.
+- Other modules may reuse the annotation. For example, the FR-6 catalog admin endpoints (`BillerAdminController`) and verification admin endpoints (`VerificationController`) currently read `X-Admin-Id` directly and may adopt `@RequiresRole(Role.ADMIN)` + `ActorContext` when their owners align their tests.
 
 ## Links
 

@@ -13,8 +13,15 @@ import com.paylink.audit.persistence.AuditLogRepository;
 import com.paylink.common.events.EventEnvelope;
 import com.paylink.common.events.EventNames;
 import com.paylink.common.events.EventPublisher;
+import com.paylink.notifications.config.NotificationProperties;
+import com.paylink.notifications.domain.NotificationChannel;
+import com.paylink.notifications.domain.NotificationStatus;
 import com.paylink.notifications.messaging.PaymentEventListener;
+import com.paylink.notifications.persistence.NotificationAttemptRepository;
+import com.paylink.notifications.persistence.NotificationMessageEntity;
 import com.paylink.notifications.persistence.NotificationMessageRepository;
+import com.paylink.notifications.port.NotificationProviderPort;
+import com.paylink.notifications.service.NotificationDeliveryService;
 import com.paylink.payment.api.PaymentCommand;
 import com.paylink.payment.api.PaymentResult;
 import com.paylink.payment.domain.PaymentStatus;
@@ -107,6 +114,7 @@ class PaymentEventsAuditIntegrationTest {
     @Autowired RecordingEventPublisher recordingEvents;
     @Autowired AuditLogRepository auditLogs;
     @Autowired NotificationMessageRepository notifications;
+    @Autowired NotificationAttemptRepository notificationAttempts;
     @Autowired AuditPort auditPort;
     @Autowired CallbackStatePort callbackStatePort;
     @Autowired Clock clock;
@@ -206,5 +214,64 @@ class PaymentEventsAuditIntegrationTest {
         assertThat(auditLogs.findByEntityId(entityId))
                 .extracting(e -> e.getAction())
                 .contains("CALLBACK_PROCESSED", "CALLBACK_DUPLICATE_IGNORED");
+    }
+
+    @Test
+    @DisplayName(
+            "A-NOT-01 (hard case #5): notification provider failure retries and marks UNDELIVERED without affecting payment")
+    void notificationProviderFailureExhaustsRetriesAndMarksUndelivered() {
+        when(billerGateway.submitPayment(any(), any(), any(), any(), any()))
+                .thenReturn(
+                        new BillerPaymentResult(
+                                BillerPaymentStatus.CONFIRMED, "EXT-HC5-1", null, null));
+
+        PaymentResult result =
+                paymentService.initiate(
+                        new PaymentCommand(
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                new BigDecimal("75.00"),
+                                "hc5-" + UUID.randomUUID(),
+                                null,
+                                Map.of("meterNumber", "M-HC5")));
+        assertThat(result.status()).isEqualTo(PaymentStatus.COMPLETED);
+
+        NotificationProviderPort failingSmsProvider =
+                new NotificationProviderPort() {
+                    @Override
+                    public NotificationChannel channel() {
+                        return NotificationChannel.SMS;
+                    }
+
+                    @Override
+                    public void send(String recipient, String message) {
+                        throw new IllegalStateException("SMS gateway down");
+                    }
+                };
+        NotificationDeliveryService failingDelivery =
+                new NotificationDeliveryService(
+                        List.of(failingSmsProvider),
+                        notifications,
+                        notificationAttempts,
+                        new NotificationProperties(
+                                2, java.time.Duration.ZERO, Map.of(), Map.of(), java.util.Set.of()));
+
+        NotificationMessageEntity smsMessage =
+                new NotificationMessageEntity(
+                        UUID.randomUUID(),
+                        EventNames.PAYMENT_COMPLETED,
+                        result.paymentId(),
+                        UUID.randomUUID(),
+                        NotificationChannel.SMS,
+                        "+201000000000",
+                        null,
+                        "Payment completed");
+        notifications.save(smsMessage);
+
+        NotificationStatus finalStatus = failingDelivery.deliver(smsMessage);
+        assertThat(finalStatus).isEqualTo(NotificationStatus.UNDELIVERED);
+        assertThat(notificationAttempts.countByMessageId(smsMessage.getId())).isEqualTo(3);
     }
 }
