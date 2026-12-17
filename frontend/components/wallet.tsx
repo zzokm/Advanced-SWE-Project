@@ -1243,7 +1243,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                     <Button variant="primary" disabled={busy}>
                       {busy ? "Creating wallet…" : "Create wallet"}
                     </Button>
-                    <Button type="button" variant="ghost" onClick={switchMode}>
+                    <Button type="button" variant="secondary" className="sample-wallet-button" onClick={switchMode}>
                       Explore a sample wallet
                     </Button>
                   </div>
