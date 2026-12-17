@@ -14,6 +14,7 @@ import com.paylink.payment.api.PaymentCommand;
 import com.paylink.payment.api.PaymentResult;
 import com.paylink.payment.domain.Payment;
 import com.paylink.payment.domain.PaymentStatus;
+import com.paylink.payment.port.AgentValidationPort;
 import com.paylink.payment.port.BillInquiryPort;
 import com.paylink.payment.port.BillerGatewayPort;
 import com.paylink.payment.port.BillerGatewayPort.BillerPaymentResult;
@@ -21,6 +22,7 @@ import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.FraudCheckPort;
 import com.paylink.payment.port.FraudCheckPort.FraudDecision;
 import com.paylink.payment.port.FraudContext;
+import com.paylink.payment.port.PaymentCompletionListener;
 import com.paylink.payment.port.PaymentLimitPort;
 import com.paylink.payment.port.PaymentLimitPort.LimitCheck;
 import com.paylink.payment.port.PaymentRepositoryPort;
@@ -60,6 +62,8 @@ public class PaymentService {
     private final EventPublisher events;
     private final PaymentTransitionRecorder transitions;
     private final AuditPort audit;
+    private final PaymentCompletionListener completion;
+    private final AgentValidationPort agents;
 
     public PaymentService(
             PaymentRepositoryPort payments,
@@ -83,7 +87,9 @@ public class PaymentService {
                 clock,
                 events,
                 entry -> {},
-                transitions);
+                transitions,
+                payment -> {},
+                agentId -> true);
     }
 
     public PaymentService(
@@ -108,7 +114,9 @@ public class PaymentService {
                 clock,
                 events,
                 audit,
-                (paymentId, from, to, reason, occurredAt) -> {});
+                (paymentId, from, to, reason, occurredAt) -> {},
+                payment -> {},
+                agentId -> true);
     }
 
     public PaymentService(
@@ -123,6 +131,65 @@ public class PaymentService {
             EventPublisher events,
             AuditPort audit,
             PaymentTransitionRecorder transitions) {
+        this(
+                payments,
+                wallet,
+                fraud,
+                fees,
+                billerGateway,
+                billInquiry,
+                limits,
+                clock,
+                events,
+                audit,
+                transitions,
+                payment -> {},
+                agentId -> true);
+    }
+
+    public PaymentService(
+            PaymentRepositoryPort payments,
+            WalletOperations wallet,
+            FraudCheckPort fraud,
+            FeeCalculationPort fees,
+            BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
+            Clock clock,
+            EventPublisher events,
+            AuditPort audit,
+            PaymentCompletionListener completion,
+            AgentValidationPort agents) {
+        this(
+                payments,
+                wallet,
+                fraud,
+                fees,
+                billerGateway,
+                billInquiry,
+                limits,
+                clock,
+                events,
+                audit,
+                (paymentId, from, to, reason, occurredAt) -> {},
+                completion,
+                agents);
+    }
+
+    public PaymentService(
+            PaymentRepositoryPort payments,
+            WalletOperations wallet,
+            FraudCheckPort fraud,
+            FeeCalculationPort fees,
+            BillerGatewayPort billerGateway,
+            BillInquiryPort billInquiry,
+            PaymentLimitPort limits,
+            Clock clock,
+            EventPublisher events,
+            AuditPort audit,
+            PaymentTransitionRecorder transitions,
+            PaymentCompletionListener completion,
+            AgentValidationPort agents) {
         this.payments = Objects.requireNonNull(payments, "payments");
         this.wallet = Objects.requireNonNull(wallet, "wallet");
         this.fraud = Objects.requireNonNull(fraud, "fraud");
@@ -134,6 +201,8 @@ public class PaymentService {
         this.events = Objects.requireNonNull(events, "events");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.transitions = Objects.requireNonNull(transitions, "transitions");
+        this.completion = Objects.requireNonNull(completion, "completion");
+        this.agents = Objects.requireNonNull(agents, "agents");
     }
 
     /** Keeps direct unit construction working; production wiring supplies the ports. */
@@ -157,7 +226,9 @@ public class PaymentService {
                 clock,
                 event -> {},
                 entry -> {},
-                (paymentId, from, to, reason, occurredAt) -> {});
+                (paymentId, from, to, reason, occurredAt) -> {},
+                payment -> {},
+                agentId -> true);
     }
 
     public PaymentResult initiate(PaymentCommand command) {
@@ -169,6 +240,12 @@ public class PaymentService {
                         "Idempotency key reused with different payload: " + command.idempotencyKey());
             }
             return toResult(existing, "Idempotent replay");
+        }
+
+        // An agent that does not exist could never be paid its commission, so refuse the payment
+        // before anything is stored or held.
+        if (command.agentId() != null && !agents.exists(command.agentId())) {
+            throw new IllegalArgumentException("Unknown agent: " + command.agentId());
         }
 
         // Reject unknown/inactive services and invalid customer fields before persisting or holding money.
@@ -337,6 +414,7 @@ public class PaymentService {
             audit.record(
                     AuditEntry.byCurrentActor(
                             "PAYMENT_COMPLETED", "PAYMENT", saved.getId(), "Biller confirmed"));
+            recordFeeAccounting(saved);
         } else if (transitionedToFailed) {
             audit.record(
                     AuditEntry.byCurrentActor(
@@ -346,6 +424,22 @@ public class PaymentService {
                             saved.getFailureReason()));
         }
         return toResult(saved, messageFor(saved));
+    }
+
+    /**
+     * Records PayLink's fee income and the agent's commission. The customer has already paid, so a
+     * failure here must not undo the payment: it is logged and AccountingRecoveryJob completes the
+     * accounting later from the ledger.
+     */
+    private void recordFeeAccounting(Payment payment) {
+        try {
+            completion.onCompleted(payment);
+        } catch (RuntimeException e) {
+            log.error(
+                    "Fee accounting failed for payment {}; the recovery job will retry",
+                    payment.getId(),
+                    e);
+        }
     }
 
     private String messageFor(Payment payment) {

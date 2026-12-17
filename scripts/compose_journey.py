@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from uuid import uuid4
@@ -127,10 +128,14 @@ def main():
     if not imported.get("settlementId"):
         raise RuntimeError(f"Settlement import failed: {imported}")
 
-    reports = call(
-        f"/api/v1/reconciliation/reports?billerCode=ELECTROCO&date={today}",
-        headers=support_headers,
-    )
+    reports_path = f"/api/v1/reconciliation/reports?billerCode=ELECTROCO&date={today}"
+    reports = []
+    for attempt in range(30):
+        reports = call(reports_path, headers=support_headers)
+        if reports:
+            break
+        if attempt < 29:
+            time.sleep(1)
     if not reports:
         raise RuntimeError("Reconciliation reports endpoint returned no reports after import")
 
