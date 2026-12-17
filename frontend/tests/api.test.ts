@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ApiError,
+  api,
   beginAttempt,
   decimal,
   decode,
@@ -41,4 +42,23 @@ it("limits the browser gateway to customer endpoints", () => {
   expect(allowedRoute("GET", ["support", "payments", id])).toBe(false);
   expect(allowedRoute("GET", ["wallets", "..", "balance"])).toBe(false);
   expect(allowedRoute("POST", ["billers"])).toBe(false);
+});
+
+it("surfaces safe biller reasons and validation errors from the backend", async () => {
+  try {
+    for (const [body, expected] of [
+      [{ code: "BILLER_ERROR", reason: "The biller returned an error." }, "The biller returned an error."],
+      [{ error: "Provide Mobile number." }, "Provide Mobile number."],
+      [{ detail: "Invalid amount." }, "Invalid amount."],
+    ] as const) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(body), { status: 400 }),
+      ));
+      await expect(api("/payments/inquiry")).rejects.toMatchObject({
+        status: 400, message: expected,
+      });
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

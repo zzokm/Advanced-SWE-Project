@@ -87,7 +87,8 @@ export async function api<T>(
     let message = "PayLink could not complete this request.";
     try {
       const detail = JSON.parse(text);
-      message = detail.detail ?? detail.message ?? message;
+      message = [detail.detail, detail.message, detail.reason, detail.error]
+        .find((value) => typeof value === "string" && value.trim()) ?? message;
     } catch {}
     throw new ApiError(response.status, message);
   }

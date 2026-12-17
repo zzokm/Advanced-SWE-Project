@@ -927,7 +927,7 @@ export function WalletApp() {
       const account = await api<Customer>("/preview/account");
       setPreviewCustomer(account);
       loadAccountRecovery(account, true);
-      toast.success("Preview wallet ready (reseeded on deploy).", { id: tid });
+      toast.success("Preview wallet ready.", { id: tid });
     } catch (e) {
       const msg = messageOf(e);
       setPreviewError(msg);
