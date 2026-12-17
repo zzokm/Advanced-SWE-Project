@@ -107,3 +107,5 @@
 | 2026-12-17 | Yehia | Phase 2 decision | Codex | Document the approved full-refund design and update open tasks, keeping other members ownership intact. | Recorded the decision and added an unassigned support approval task. | Accepted for review. |
 
 | 2026-12-17 | Yehia | Phase 2 ownership | Codex | Assign the previously unassigned support refund approval API to Yehia. | Updated ownership and linked task IDs in both trackers. | Accepted. |
+
+| 2026-12-17 | Yehia | Frontend polish | Codex | Refine sidebar transitions, preserve state on refresh, and distinguish the sample wallet button. | Implemented motion and button styling; lint and typecheck passed. | Accepted for review. |
