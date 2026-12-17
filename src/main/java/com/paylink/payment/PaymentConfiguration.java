@@ -63,8 +63,8 @@ public class PaymentConfiguration {
                 limits,
                 clock,
                 events,
-                transitions,
                 audit,
+                transitions,
                 completion,
                 agents);
     }
