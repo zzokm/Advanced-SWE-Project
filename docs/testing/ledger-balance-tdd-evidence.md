@@ -21,7 +21,7 @@ Commit `af70a4d` (2026-12-09, "feat: compute available and held balances from le
 
 ## 3. Cleanup: refactor with the tests staying green
 
-Commit `CLEANUP_COMMIT_HASH` ("refactor: move the signed-amount rule into LedgerLine").
+Commit `151fc2a` ("refactor: move the signed-amount rule into LedgerLine").
 
 - The rule "a credit adds, a debit subtracts" was written inline inside `Ledger.sum`. It now lives in
   `LedgerLine.signedAmount()`, next to the data it describes, and `Ledger` calls it.
