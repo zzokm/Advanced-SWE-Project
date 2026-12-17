@@ -1,0 +1,1859 @@
+"use client";
+
+import { useEffect, useState, useRef, type FormEvent } from "react";
+import { useTheme } from "next-themes";
+import { toast } from "sonner";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUpRight,
+  Ban,
+  Banknote,
+  Building2,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Droplets,
+  Flame,
+  History,
+  Loader2,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Smartphone,
+  Sun,
+  Wallet,
+  Wifi,
+  XCircle,
+  Zap,
+} from "lucide-react";
+import {
+  ApiError,
+  api,
+  beginAttempt,
+  decimal,
+  money,
+  statusLabel,
+  uncertain,
+  type Attempt,
+  type Balance,
+  type Biller,
+  type Customer,
+  type Inquiry,
+  type Payment,
+  type Transaction,
+} from "../lib/api";
+import { Button, Input, Label, Overlay } from "./ui";
+
+type Page = "Wallet" | "Pay bill" | "Activity" | "Verification";
+type ActivityFilter = "ALL" | "PAYMENT" | "TOP_UP" | "REFUND";
+type TopUp = {
+  amount: string;
+  method: "CARD";
+  reference: string;
+  cardToken: string;
+};
+type Pay = {
+  customerId: string;
+  walletId: string;
+  billerId: string;
+  serviceId: string;
+  billAmount: string;
+  customerInput: Record<string, string>;
+};
+
+const nav = [
+  { page: "Wallet", icon: Wallet },
+  { page: "Pay bill", icon: Receipt },
+  { page: "Activity", icon: History },
+  { page: "Verification", icon: ShieldCheck },
+] as const;
+
+const REASON_EXPLANATIONS: Record<string, string> = {
+  INSUFFICIENT_FUNDS:
+    "Your available wallet balance is lower than the payment total. Top up your wallet and try again.",
+  DAILY_LIMIT_EXCEEDED:
+    "This payment exceeds your remaining daily wallet limit. Upgrade your verification tier or try tomorrow.",
+  VELOCITY_LIMIT_EXCEEDED:
+    "Too many payment attempts in a short window. Please wait a few minutes before retrying.",
+  ACCOUNT_BLOCKED:
+    "Your account is temporarily locked for security reasons. Please wait for the cooldown to expire.",
+  BILLER_UNAVAILABLE:
+    "The biller service is temporarily unreachable. No funds were captured.",
+};
+
+const read = <T,>(key: string): T | null => {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? "null") as T | null;
+  } catch {
+    return null;
+  }
+};
+
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : "Please try again.";
+
+function isNotImplementedError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    if (error.status === 501 || error.status === 404) return true;
+    const msg = error.message.toLowerCase();
+    if (
+      msg.includes("not implemented") ||
+      msg.includes("unsupported") ||
+      msg.includes("route unavailable")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function showFailureToast(error: unknown, id?: string | number) {
+  const options = id !== undefined ? { id } : undefined;
+  if (isNotImplementedError(error)) {
+    toast.info("Not implemented.", options);
+    return;
+  }
+  toast.error(messageOf(error), options);
+}
+
+function BillerIcon({ biller }: { biller: Pick<Biller, "code" | "name"> }) {
+  const key = `${biller.code} ${biller.name}`.toLowerCase();
+  if (key.includes("electro") || key.includes("electric") || key.includes("power")) {
+    return <Zap size={18} />;
+  }
+  if (key.includes("aqua") || key.includes("water")) {
+    return <Droplets size={18} />;
+  }
+  if (key.includes("topup") || key.includes("mobile") || key.includes("telecom")) {
+    return <Smartphone size={18} />;
+  }
+  if (key.includes("gas") || key.includes("petro")) {
+    return <Flame size={18} />;
+  }
+  if (key.includes("net") || key.includes("internet") || key.includes("dsl")) {
+    return <Wifi size={18} />;
+  }
+  return <Building2 size={18} />;
+}
+
+function ServiceIcon({ name }: { name: string }) {
+  const key = name.toLowerCase();
+  if (key.includes("electric") || key.includes("power") || key.includes("meter")) {
+    return <Zap size={17} />;
+  }
+  if (key.includes("water")) {
+    return <Droplets size={17} />;
+  }
+  if (key.includes("mobile") || key.includes("top-up") || key.includes("topup")) {
+    return <Smartphone size={17} />;
+  }
+  if (key.includes("gas")) {
+    return <Flame size={17} />;
+  }
+  if (key.includes("internet") || key.includes("wifi") || key.includes("fiber")) {
+    return <Wifi size={17} />;
+  }
+  return <Receipt size={17} />;
+}
+
+const date = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Africa/Cairo",
+});
+
+function describeFailure(raw?: string | null) {
+  if (!raw) return null;
+  const normalized = raw.trim().toUpperCase();
+  if (REASON_EXPLANATIONS[normalized]) {
+    return { code: normalized, summary: REASON_EXPLANATIONS[normalized] };
+  }
+  return { code: null, summary: raw };
+}
+
+function statusTone(status: string) {
+  switch (status) {
+    case "COMPLETED":
+      return "success";
+    case "UNKNOWN":
+      return "warning";
+    case "FAILED":
+    case "REJECTED":
+      return "danger";
+    case "REFUNDED":
+    case "INITIATED":
+    case "FUNDS_HELD":
+    case "SENT_TO_BILLER":
+      return "info";
+    default:
+      return "neutral";
+  }
+}
+
+function StatusIcon({ status }: { status: string }) {
+  switch (status) {
+    case "COMPLETED":
+      return <CheckCircle2 size={20} />;
+    case "UNKNOWN":
+      return <Clock size={20} />;
+    case "REJECTED":
+      return <Ban size={20} />;
+    case "FAILED":
+      return <XCircle size={20} />;
+    case "REFUNDED":
+      return <RotateCcw size={20} />;
+    default:
+      return <Loader2 size={20} className="spin" />;
+  }
+}
+
+function ActivityList({
+  rows,
+  onPayBill,
+  onTopUp,
+  filtered,
+}: {
+  rows: Transaction[];
+  onPayBill?: () => void;
+  onTopUp?: () => void;
+  filtered?: boolean;
+}) {
+  if (!rows.length) {
+    return (
+      <div className="empty-card" role="status">
+        <span className="state-icon">
+          <History size={22} />
+        </span>
+        <div>
+          <h3>{filtered ? "No matching transactions" : "No transactions yet"}</h3>
+          <p className="muted">
+            {filtered
+              ? "Try switching the filter above to see all wallet movements."
+              : "Top up your wallet or pay a utility bill to see your ledger activity here."}
+          </p>
+        </div>
+        {!filtered && (onTopUp || onPayBill) && (
+          <div className="actions">
+            {onTopUp && (
+              <Button variant="primary" onClick={onTopUp}>
+                <Plus size={16} />
+                Top up wallet
+              </Button>
+            )}
+            {onPayBill && (
+              <Button onClick={onPayBill}>
+                <Receipt size={16} />
+                Pay a bill
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <table className="activity">
+      <thead>
+        <tr>
+          <th scope="col">Transaction</th>
+          <th scope="col">Date</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const credit = row.direction === "CREDIT";
+          const Icon = credit ? ArrowDownLeft : ArrowUpRight;
+          return (
+            <tr key={row.id}>
+              <td>
+                <div className="entry">
+                  <span className={credit ? "glyph credit" : "glyph"}>
+                    <Icon size={16} />
+                  </span>
+                  <div>
+                    <strong>
+                      {row.reason ||
+                        row.type.toLowerCase().replaceAll("_", " ")}
+                    </strong>
+                    <div className="entry-meta">
+                      <span className="type-tag">
+                        {row.type.replaceAll("_", " ")}
+                      </span>
+                      <small>{date.format(new Date(row.createdAt))}</small>
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td>{date.format(new Date(row.createdAt))}</td>
+              <td className={credit ? "amount-credit" : undefined}>
+                {credit ? "+" : "−"}
+                {money(row.amount)}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function PaymentStatusCard({
+  payment,
+  busy,
+  onRefresh,
+  onReset,
+  onViewActivity,
+  onTopUp,
+  isPreview = false,
+}: {
+  payment: Payment;
+  busy?: boolean;
+  onRefresh?: () => void;
+  onReset?: () => void;
+  onViewActivity?: () => void;
+  onTopUp?: () => void;
+  isPreview?: boolean;
+}) {
+  const tone = statusTone(payment.status);
+  const failureInfo = describeFailure(payment.failureReason);
+  const isInsufficientFunds = failureInfo?.code === "INSUFFICIENT_FUNDS";
+  const isFinal =
+    payment.status === "COMPLETED" ||
+    payment.status === "REJECTED" ||
+    payment.status === "REFUNDED";
+
+  const headline =
+    payment.status === "COMPLETED"
+      ? "Payment completed"
+      : payment.status === "UNKNOWN"
+        ? "Awaiting biller confirmation"
+        : payment.status === "REJECTED"
+          ? "Payment rejected"
+          : payment.status === "FAILED"
+            ? "Payment failed"
+            : payment.status === "REFUNDED"
+              ? "Payment refunded"
+              : "Processing payment";
+
+  const summary =
+    payment.status === "UNKNOWN"
+      ? "The biller has yet to confirm the payment. Funds remain held."
+      : failureInfo?.summary ||
+        payment.message ||
+        (payment.status === "COMPLETED"
+          ? "Your bill payment has been settled and recorded in your ledger."
+          : "Current status retrieved from PayLink.");
+
+  return (
+    <section
+      className={`state-card compact ${tone}`}
+      aria-label="Payment status"
+    >
+      <div className="state-head">
+        <span className="state-icon">
+          <StatusIcon status={payment.status} />
+        </span>
+        <div className="state-title-wrap">
+          <span className="status-badge">{statusLabel(payment.status)}</span>
+          <h2>{headline}</h2>
+          <p className="muted">{summary}</p>
+        </div>
+      </div>
+
+      <dl className="detail-list">
+        <div>
+          <dt>Reference</dt>
+          <dd className="mono">{payment.reference}</dd>
+        </div>
+        <div>
+          <dt>Total amount</dt>
+          <dd>{money(payment.totalAmount)}</dd>
+        </div>
+        {failureInfo?.code && (
+          <div>
+            <dt>Reason code</dt>
+            <dd className="mono">{failureInfo.code}</dd>
+          </div>
+        )}
+      </dl>
+
+      <div className="actions">
+        {isInsufficientFunds && onTopUp && (
+          <Button variant="primary" disabled={busy} onClick={onTopUp}>
+            <Plus size={16} />
+            Top up wallet
+          </Button>
+        )}
+        {!isFinal && onRefresh && !isPreview && (
+          <Button
+            variant={isInsufficientFunds ? "secondary" : "primary"}
+            disabled={busy}
+            onClick={onRefresh}
+          >
+            <RefreshCw size={15} className={busy ? "spin" : undefined} />
+            {busy ? "Refreshing…" : "Refresh status"}
+          </Button>
+        )}
+        {isFinal && onRefresh && !isPreview && (
+          <Button variant="secondary" disabled={busy} onClick={onRefresh}>
+            <RefreshCw size={15} className={busy ? "spin" : undefined} />
+            Refresh status
+          </Button>
+        )}
+        {onReset && (
+          <Button
+            variant={isFinal && !isInsufficientFunds ? "primary" : "ghost"}
+            disabled={busy}
+            onClick={onReset}
+          >
+            Pay another bill
+          </Button>
+        )}
+        {onViewActivity && (
+          <Button variant="ghost" disabled={busy} onClick={onViewActivity}>
+            View in Activity
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ThemeSwitch() {
+  const { resolvedTheme, setTheme } = useTheme();
+  return (
+    <Button
+      variant="ghost"
+      className="icon-button"
+      aria-label="Toggle light or dark mode"
+      onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}
+    >
+      <Sun className="show-dark" size={19} />
+      <Moon className="show-light" size={19} />
+    </Button>
+  );
+}
+
+export function WalletApp() {
+  const [ready, setReady] = useState(false),
+    [customer, setCustomer] = useState<Customer | null>(null),
+    [page, setPage] = useState<Page>("Wallet"),
+    [navHistory, setNavHistory] = useState<Page[]>([]);
+  const [collapsed, setCollapsed] = useState(false),
+    [drawer, setDrawer] = useState(false),
+    [preview, setPreview] = useState(false),
+    [previewCustomer, setPreviewCustomer] = useState<Customer | null>(null),
+    [previewLoading, setPreviewLoading] = useState(false),
+    [previewError, setPreviewError] = useState("");
+  const [balance, setBalance] = useState<Balance | null>(null),
+    [rows, setRows] = useState<Transaction[]>([]),
+    [historyPage, setHistoryPage] = useState(0),
+    [activityFilter, setActivityFilter] = useState<ActivityFilter>("ALL"),
+    [historyLoading, setHistoryLoading] = useState(false),
+    [historyError, setHistoryError] = useState("");
+  const [revision, setRevision] = useState(0),
+    [topUpOpen, setTopUpOpen] = useState(false),
+    [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const [billers, setBillers] = useState<Biller[]>([]),
+    [catalogLoading, setCatalogLoading] = useState(false),
+    [catalogError, setCatalogError] = useState(""),
+    [catalogRefresh, setCatalogRefresh] = useState(0);
+  const [billerId, setBillerId] = useState(""),
+    [serviceId, setServiceId] = useState(""),
+    [fields, setFields] = useState<Record<string, string>>({});
+  const [quote, setQuote] = useState<Inquiry | null>(null),
+    [payment, setPayment] = useState<Payment | null>(null);
+  const [paymentAttempt, setPaymentAttempt] = useState<Attempt<Pay> | null>(
+      null,
+    ),
+    [topUpAttempt, setTopUpAttempt] = useState<Attempt<TopUp> | null>(null);
+  const [verificationSubmitted, setVerificationSubmitted] = useState(false);
+  const lock = useRef(false),
+    pane = useRef<HTMLElement>(null);
+
+  const activeAccount = preview ? previewCustomer : customer;
+  const storagePrefix = preview ? "paylink-preview" : "paylink";
+
+  const service = billers
+    .find((item) => item.id === billerId)
+    ?.services.find((item) => item.id === serviceId);
+  const selectedBiller = billers.find((item) => item.id === billerId);
+
+  function loadAccountRecovery(
+    account: Customer | null,
+    isPreviewAccount: boolean,
+  ) {
+    if (!account) {
+      setPaymentAttempt(null);
+      setTopUpAttempt(null);
+      setPayment(null);
+      return;
+    }
+    const prefix = isPreviewAccount ? "paylink-preview" : "paylink";
+    const pending = read<Attempt<Pay>>(`${prefix}-pay:${account.walletId}`);
+    setPaymentAttempt(pending);
+    setTopUpAttempt(
+      read<Attempt<TopUp>>(`${prefix}-topup:${account.walletId}`),
+    );
+    const result = read<Payment>(`${prefix}-result:${account.walletId}`);
+    setPayment(result);
+    if (pending || result) setPage("Pay bill");
+  }
+
+  useEffect(() => {
+    const hydrate = setTimeout(() => {
+      const saved = read<Customer>("paylink-wallet");
+      setCustomer(saved);
+      if (saved) {
+        const pending = read<Attempt<Pay>>("paylink-pay:" + saved.walletId);
+        setPaymentAttempt(pending);
+        setTopUpAttempt(
+          read<Attempt<TopUp>>("paylink-topup:" + saved.walletId),
+        );
+        const result = read<Payment>("paylink-result:" + saved.walletId);
+        setPayment(result);
+        if (pending || result) setPage("Pay bill");
+      }
+      setCollapsed(read<boolean>("paylink-collapsed") ?? false);
+      setReady(true);
+    }, 0);
+    return () => clearTimeout(hydrate);
+  }, []);
+
+  useEffect(() => {
+    if (!activeAccount) return;
+    let active = true;
+    const start = setTimeout(() => {
+      setHistoryLoading(true);
+      setHistoryError("");
+      Promise.all([
+        api<Balance>(`/wallets/${activeAccount.walletId}/balance`),
+        api<Transaction[]>(
+          `/wallets/${activeAccount.walletId}/transactions?page=${historyPage}&size=10`,
+        ),
+      ])
+        .then(([nextBalance, activity]) => {
+          if (active) {
+            setBalance(nextBalance);
+            setRows(activity);
+          }
+        })
+        .catch((e) => {
+          if (active) setHistoryError(messageOf(e));
+        })
+        .finally(() => {
+          if (active) setHistoryLoading(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(start);
+    };
+  }, [activeAccount, historyPage, revision]);
+
+  useEffect(() => {
+    if (page !== "Pay bill" || !activeAccount) return;
+    let active = true;
+    const start = setTimeout(() => {
+      setCatalogLoading(true);
+      api<Biller[]>("/billers")
+        .then((items) => {
+          if (active) {
+            setCatalogError("");
+            setBillers(items.filter((biller) => biller.active));
+          }
+        })
+        .catch((e) => {
+          if (active) setCatalogError(messageOf(e));
+        })
+        .finally(() => {
+          if (active) setCatalogLoading(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(start);
+    };
+  }, [page, activeAccount, catalogRefresh]);
+
+  function navigate(next: Page, options?: { resetSub?: boolean }) {
+    if (lock.current) return;
+    if (next !== page) {
+      setNavHistory((prev) => [...prev.slice(-19), page]);
+    }
+    setPage(next);
+    setDrawer(false);
+    setError("");
+    setNotice("");
+    if (next === "Wallet" || options?.resetSub) {
+      setHistoryPage(0);
+    }
+    if (options?.resetSub && next === "Pay bill") {
+      setQuote(null);
+      rememberPayment(null);
+    }
+    pane.current?.scrollTo?.({ top: 0 });
+  }
+
+  function hasSubState() {
+    if (page === "Pay bill" && (payment || quote)) return true;
+    if (page === "Activity" && historyPage > 0) return true;
+    if (page === "Verification" && verificationSubmitted) return true;
+    return false;
+  }
+
+  const canGoBack =
+    !busy && (hasSubState() || navHistory.length > 0 || page !== "Wallet");
+
+  function goBack() {
+    if (lock.current || !canGoBack) return;
+    setError("");
+    setNotice("");
+
+    if (page === "Pay bill") {
+      if (payment) {
+        rememberPayment(null);
+        pane.current?.scrollTo?.({ top: 0 });
+        return;
+      }
+      if (quote) {
+        setQuote(null);
+        pane.current?.scrollTo?.({ top: 0 });
+        return;
+      }
+    }
+
+    if (page === "Activity" && historyPage > 0) {
+      setHistoryPage((p) => Math.max(0, p - 1));
+      pane.current?.scrollTo?.({ top: 0 });
+      return;
+    }
+
+    if (page === "Verification" && verificationSubmitted) {
+      setVerificationSubmitted(false);
+      pane.current?.scrollTo?.({ top: 0 });
+      return;
+    }
+
+    if (navHistory.length > 0) {
+      const previous = navHistory[navHistory.length - 1];
+      setNavHistory((prev) => prev.slice(0, -1));
+      setPage(previous);
+      pane.current?.scrollTo?.({ top: 0 });
+      return;
+    }
+
+    if (page !== "Wallet") {
+      setPage("Wallet");
+      pane.current?.scrollTo?.({ top: 0 });
+    }
+  }
+
+  function toggleSidebar() {
+    const value = !collapsed;
+    setCollapsed(value);
+    sessionStorage.setItem("paylink-collapsed", JSON.stringify(value));
+  }
+
+  async function run(action: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void run(async () => {
+      const tid = toast.loading("Creating your PayLink wallet…");
+      try {
+        const account = await api<Customer>("/customers", {
+          name: data.get("name"),
+          phone: data.get("phone"),
+          email: data.get("email") || null,
+        });
+        sessionStorage.setItem("paylink-wallet", JSON.stringify(account));
+        setCustomer(account);
+        toast.success("Wallet created and ready.", { id: tid });
+      } catch (e) {
+        showFailureToast(e, tid);
+        throw e;
+      }
+    });
+  }
+
+  function saveTopUp(attempt: Attempt<TopUp> | null) {
+    setTopUpAttempt(attempt);
+    if (!activeAccount) return;
+    const key = `${storagePrefix}-topup:${activeAccount.walletId}`;
+    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
+    else sessionStorage.removeItem(key);
+  }
+
+  function topUp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalized = decimal(amount);
+    if (!topUpAttempt && !normalized) {
+      const msg =
+        "Enter an amount greater than zero with up to two decimal places.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (!activeAccount) return;
+    void run(async () => {
+      const ref = topUpAttempt?.key ?? crypto.randomUUID();
+      const attempt = beginAttempt<TopUp>(
+        topUpAttempt,
+        {
+          amount: normalized ?? "",
+          method: "CARD",
+          reference: ref,
+          cardToken: "paylink-demo-card",
+        },
+        () => ref,
+      );
+      saveTopUp(attempt);
+      const tid = toast.loading("Processing card top-up…");
+      try {
+        const next = await api<Balance>(
+          `/wallets/${activeAccount.walletId}/top-ups`,
+          attempt.payload,
+        );
+        saveTopUp(null);
+        setBalance(next);
+        setAmount("");
+        setTopUpOpen(false);
+        setHistoryPage(0);
+        setRevision((n) => n + 1);
+        setNotice("Top-up complete.");
+        toast.success(
+          `Top-up complete. Balance: ${money(next.available)}.`,
+          { id: tid },
+        );
+      } catch (e) {
+        if (!uncertain(e)) {
+          saveTopUp(null);
+          showFailureToast(e, tid);
+        } else {
+          toast.info(
+            "Connection interrupted. Retry the same top-up to verify.",
+            { id: tid },
+          );
+        }
+        throw e;
+      }
+    });
+  }
+
+  function inquire(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeAccount) return;
+    void run(async () => {
+      setQuote(null);
+      const tid = toast.loading("Checking bill with biller…");
+      try {
+        const nextQuote = await api<Inquiry>("/payments/inquiry", {
+          customerId: activeAccount.customerId,
+          billerId,
+          serviceId,
+          customerInput: fields,
+        });
+        setQuote(nextQuote);
+        toast.success("Bill summary ready for review.", { id: tid });
+      } catch (e) {
+        showFailureToast(e, tid);
+        throw e;
+      }
+    });
+  }
+
+  function savePayment(attempt: Attempt<Pay> | null) {
+    setPaymentAttempt(attempt);
+    if (!activeAccount) return;
+    const key = `${storagePrefix}-pay:${activeAccount.walletId}`;
+    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
+    else sessionStorage.removeItem(key);
+  }
+
+  function rememberPayment(result: Payment | null) {
+    setPayment(result);
+    if (!activeAccount) return;
+    const key = `${storagePrefix}-result:${activeAccount.walletId}`;
+    if (result) sessionStorage.setItem(key, JSON.stringify(result));
+    else sessionStorage.removeItem(key);
+  }
+
+  function pay() {
+    if (!activeAccount || (!quote && !paymentAttempt)) return;
+    void run(async () => {
+      const attempt = beginAttempt(paymentAttempt, {
+        customerId: activeAccount.customerId,
+        walletId: activeAccount.walletId,
+        billerId,
+        serviceId,
+        billAmount: quote?.billAmount ?? "",
+        customerInput: fields,
+      });
+      savePayment(attempt);
+      const tid = toast.loading("Sending payment…");
+      try {
+        const result = await api<Payment>(
+          "/payments",
+          attempt.payload,
+          attempt.key,
+        );
+        rememberPayment(result);
+        savePayment(null);
+        setQuote(null);
+        setRevision((n) => n + 1);
+        if (result.status === "COMPLETED") {
+          toast.success(`Payment completed (${result.reference}).`, { id: tid });
+        } else if (result.status === "UNKNOWN") {
+          toast.info("Payment pending biller confirmation. Funds held.", {
+            id: tid,
+          });
+        } else if (
+          result.status === "FAILED" ||
+          result.status === "REJECTED"
+        ) {
+          toast.error(
+            describeFailure(result.failureReason)?.summary ??
+              `Payment ${result.status.toLowerCase()}.`,
+            { id: tid },
+          );
+        } else {
+          toast.info(`Payment status: ${statusLabel(result.status)}.`, {
+            id: tid,
+          });
+        }
+      } catch (e) {
+        if (!uncertain(e)) {
+          savePayment(null);
+          showFailureToast(e, tid);
+        } else {
+          toast.info(
+            "Submission status unclear. Retry safely with the same idempotency key.",
+            { id: tid },
+          );
+        }
+        throw e;
+      }
+    });
+  }
+
+  function refreshPaymentStatus() {
+    if (!payment) return;
+    void run(async () => {
+      const tid = toast.loading("Refreshing payment status…");
+      try {
+        const updated = await api<Payment>("/payments/" + payment.paymentId);
+        rememberPayment(updated);
+        setRevision((n) => n + 1);
+        if (updated.status === "COMPLETED") {
+          toast.success("Payment confirmed and completed.", { id: tid });
+        } else if (updated.status === "UNKNOWN") {
+          toast.info("Still awaiting biller confirmation.", { id: tid });
+        } else if (updated.status === "REFUNDED") {
+          toast.success("Payment refunded to your wallet.", { id: tid });
+        } else if (
+          updated.status === "FAILED" ||
+          updated.status === "REJECTED"
+        ) {
+          toast.error(`Payment ${updated.status.toLowerCase()}.`, { id: tid });
+        } else {
+          toast.info(`Status: ${statusLabel(updated.status)}.`, { id: tid });
+        }
+      } catch (e) {
+        showFailureToast(e, tid);
+        throw e;
+      }
+    });
+  }
+
+  function verify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const documentRef = String(
+      new FormData(event.currentTarget).get("documentRef") ?? "",
+    );
+
+    if (!activeAccount) return;
+    void run(async () => {
+      const tid = toast.loading("Submitting verification request…");
+      try {
+        await api(
+          `/customers/${activeAccount.customerId}/verification-requests`,
+          { documentRef },
+        );
+        setVerificationSubmitted(true);
+        setNotice("Verification request submitted.");
+        toast.success("Verification request submitted for review.", { id: tid });
+      } catch (e) {
+        showFailureToast(e, tid);
+        throw e;
+      }
+    });
+  }
+
+  async function loadPreviewAccount() {
+    setPreviewLoading(true);
+    setPreviewError("");
+    const tid = toast.loading("Loading isolated preview wallet…");
+    try {
+      const account = await api<Customer>("/preview/account");
+      setPreviewCustomer(account);
+      loadAccountRecovery(account, true);
+      toast.success("Preview wallet ready (reseeded on deploy).", { id: tid });
+    } catch (e) {
+      const msg = messageOf(e);
+      setPreviewError(msg);
+      toast.error(msg, { id: tid });
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  function switchMode() {
+    if (lock.current) return;
+    const entering = !preview;
+    setPreview(entering);
+    setNavHistory([]);
+    setPage("Wallet");
+    setDrawer(false);
+    setError("");
+    setNotice("");
+    setHistoryPage(0);
+    setActivityFilter("ALL");
+    setQuote(null);
+    setBalance(null);
+    setRows([]);
+    if (entering) {
+      if (previewCustomer) {
+        loadAccountRecovery(previewCustomer, true);
+        toast.info("Switched to isolated preview wallet.");
+      } else {
+        setPaymentAttempt(null);
+        setTopUpAttempt(null);
+        setPayment(null);
+        void loadPreviewAccount();
+      }
+    } else {
+      loadAccountRecovery(customer, false);
+      toast.info("Returned to live wallet.");
+    }
+  }
+
+  const navList = (
+    <nav aria-label="Main navigation">
+      {nav.map(({ page: label, icon: Icon }) => (
+        <Button
+          variant="ghost"
+          key={label}
+          title={label}
+          aria-label={label}
+          aria-current={page === label ? "page" : undefined}
+          onClick={() => navigate(label, { resetSub: true })}
+        >
+          <Icon size={19} />
+          <span>{label}</span>
+        </Button>
+      ))}
+    </nav>
+  );
+
+  const displaying = balance;
+  const filteredActivity =
+    activityFilter === "ALL"
+      ? rows
+      : activityFilter === "PAYMENT"
+        ? rows.filter((r) =>
+            ["HOLD_CAPTURED", "HOLD_CREATED", "PAYMENT", "PAYMENT_CHARGE"].includes(
+              r.type,
+            ),
+          )
+        : activityFilter === "REFUND"
+          ? rows.filter((r) => ["HOLD_RELEASED", "REFUND"].includes(r.type))
+          : rows.filter((r) => r.type === activityFilter);
+
+  const subCrumb = (() => {
+    if (page === "Wallet" && ready && !customer && !preview)
+      return { label: "Open your wallet" };
+    if (page === "Pay bill") {
+      if (payment) return { label: statusLabel(payment.status) };
+      if (paymentAttempt) return { label: "Check submission" };
+      if (quote) return { label: "Review payment" };
+    }
+    if (page === "Activity" && historyPage > 0) {
+      return { label: `Page ${historyPage + 1}` };
+    }
+    if (page === "Verification" && verificationSubmitted) {
+      return { label: "Request submitted" };
+    }
+    return null;
+  })();
+
+  const tierLabel = activeAccount?.verificationLevel || "BASIC";
+
+  return (
+    <div className={collapsed ? "shell collapsed" : "shell"}>
+      <aside className="sidebar">
+        <div className="wordmark" aria-label="PayLink">
+          <span className="wordmark-full">PayLink</span>
+          <span className="wordmark-short" aria-hidden="true">
+            PL
+          </span>
+        </div>
+        {navList}
+        <div className="sidebar-bottom">
+          <Button
+            variant="ghost"
+            title={preview ? "Exit preview" : "Preview mode"}
+            onClick={switchMode}
+            aria-label={preview ? "Exit preview" : "Enter preview"}
+          >
+            <Banknote size={19} />
+            <span>{preview ? "Exit preview" : "Preview mode"}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            onClick={toggleSidebar}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={19} />
+            ) : (
+              <PanelLeftClose size={19} />
+            )}
+            <span>Collapse</span>
+          </Button>
+        </div>
+      </aside>
+
+      <div className="workspace">
+        <header className="toolbar">
+          <div className="toolbar-left">
+            <Button
+              className="mobile-menu icon-button"
+              variant="ghost"
+              aria-label="Open navigation"
+              onClick={() => setDrawer(true)}
+            >
+              <Menu size={22} />
+            </Button>
+            <Button
+              variant="ghost"
+              className="back-button"
+              aria-label="Go back"
+              disabled={!canGoBack}
+              onClick={goBack}
+            >
+              <ArrowLeft size={16} />
+              <span>Back</span>
+            </Button>
+            <nav className="breadcrumbs" aria-label="Breadcrumb">
+              <button
+                type="button"
+                className="crumb-link"
+                onClick={() => navigate("Wallet", { resetSub: true })}
+              >
+                PayLink
+              </button>
+              <ChevronRight size={14} className="crumb-sep" />
+              {subCrumb ? (
+                <>
+                  <button
+                    type="button"
+                    className="crumb-link"
+                    onClick={() => navigate(page, { resetSub: true })}
+                  >
+                    {page}
+                  </button>
+                  <ChevronRight size={14} className="crumb-sep" />
+                  <span className="crumb-current" aria-current="page">
+                    {subCrumb.label}
+                  </span>
+                </>
+              ) : (
+                <span className="crumb-current" aria-current="page">
+                  {page}
+                </span>
+              )}
+            </nav>
+          </div>
+          <ThemeSwitch />
+        </header>
+
+        <main
+          className="pane"
+          ref={pane}
+          tabIndex={0}
+          aria-label="Wallet workspace"
+        >
+          <div className="content">
+            <div className="heading">
+              <div className="heading-row">
+                <h1>
+                  {page === "Wallet" && ready && !customer && !preview
+                    ? "Open your wallet"
+                    : page}
+                </h1>
+                {(customer || preview) && page === "Wallet" && (
+                  <span
+                    className={
+                      tierLabel === "VERIFIED"
+                        ? "tier-pill verified"
+                        : "tier-pill"
+                    }
+                  >
+                    <ShieldCheck size={14} />
+                    {tierLabel} tier
+                  </span>
+                )}
+              </div>
+              <p>
+                {page === "Wallet"
+                  ? "Check your balance and manage your money."
+                  : page === "Pay bill"
+                    ? "Check your bill before paying from your wallet."
+                    : page === "Activity"
+                      ? "Review movements in your wallet."
+                      : "Request a wallet verification upgrade."}
+              </p>
+            </div>
+
+            {error && !topUpOpen && (
+              <div className="feedback danger" role="alert">
+                <AlertCircle size={18} />
+                <span>{error}</span>
+              </div>
+            )}
+            {notice && (
+              <div className="feedback success" role="status">
+                <CheckCircle2 size={18} />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            {!ready || (preview && previewLoading) ? (
+              <div className="state-card compact" role="status">
+                <div className="state-head">
+                  <span className="state-icon">
+                    <Loader2 size={20} className="spin" />
+                  </span>
+                  <div className="state-title-wrap">
+                    <h2>
+                      {preview
+                        ? "Loading preview wallet…"
+                        : "Loading wallet…"}
+                    </h2>
+                    <p className="muted">
+                      {preview
+                        ? "Connecting to the isolated preview ledger."
+                        : "Preparing your PayLink session and balances."}
+                    </p>
+                  </div>
+                </div>
+                <div className="skeleton-list">
+                  <div className="skeleton-row" />
+                  <div className="skeleton-row" />
+                </div>
+              </div>
+            ) : preview && previewError && !previewCustomer ? (
+              <div className="state-card compact danger" role="alert">
+                <div className="state-head">
+                  <span className="state-icon">
+                    <AlertCircle size={20} />
+                  </span>
+                  <div className="state-title-wrap">
+                    <h2>Preview wallet unavailable</h2>
+                    <p className="muted">{previewError}</p>
+                  </div>
+                </div>
+                <div className="actions">
+                  <Button
+                    variant="primary"
+                    onClick={() => void loadPreviewAccount()}
+                  >
+                    <RefreshCw size={15} />
+                    Retry
+                  </Button>
+                  <Button variant="ghost" onClick={switchMode}>
+                    Exit preview
+                  </Button>
+                </div>
+              </div>
+            ) : !activeAccount ? (
+              <div className="form-card">
+                <form className="form in-card" onSubmit={register}>
+                  <Label htmlFor="name">Full name</Label>
+                  <Input id="name" name="name" autoComplete="name" required />
+                  <Label htmlFor="phone">Mobile number</Label>
+                  <Input
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    required
+                  />
+                  <Label htmlFor="email">Email (optional)</Label>
+                  <Input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                  />
+                  <div className="button-row">
+                    <Button variant="primary" disabled={busy}>
+                      {busy ? "Creating wallet…" : "Create wallet"}
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={switchMode}>
+                      Explore a sample wallet
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            ) : (
+              <>
+                {page === "Wallet" && (
+                  <section className="balance" aria-label="Wallet balances">
+                    <div>
+                      <p className="muted">Available balance</p>
+                      <strong className="amount">
+                        {displaying ? money(displaying.available) : "—"}
+                      </strong>
+                    </div>
+                    <div className="held">
+                      <p className="muted">Held for pending payments</p>
+                      <strong>
+                        {displaying ? money(displaying.held) : "—"}
+                      </strong>
+                    </div>
+                    <div className="actions">
+                      <Button
+                        variant="primary"
+                        onClick={() => navigate("Pay bill")}
+                      >
+                        <Receipt size={17} />
+                        Pay bill
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setError("");
+                          setTopUpOpen(true);
+                        }}
+                      >
+                        <Plus size={18} />
+                        Top up
+                      </Button>
+                    </div>
+                  </section>
+                )}
+
+                {(page === "Wallet" || page === "Activity") && (
+                  <section className="activity-section">
+                    <div className="section-head">
+                      <h2>
+                        {page === "Wallet" ? "Recent activity" : "Transactions"}
+                      </h2>
+                      {page === "Wallet" ? (
+                        <Button
+                          variant="ghost"
+                          onClick={() => navigate("Activity")}
+                        >
+                          View all <ChevronRight size={16} />
+                        </Button>
+                      ) : (
+                        <div
+                          className="filter-bar"
+                          role="group"
+                          aria-label="Filter transactions"
+                        >
+                          {(
+                            [
+                              ["ALL", "All"],
+                              ["PAYMENT", "Payments"],
+                              ["TOP_UP", "Top-ups"],
+                              ["REFUND", "Refunds"],
+                            ] as const
+                          ).map(([value, label]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              className={
+                                activityFilter === value
+                                  ? "filter-chip active"
+                                  : "filter-chip"
+                              }
+                              onClick={() => {
+                                setActivityFilter(value);
+                                setHistoryPage(0);
+                              }}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {historyError ? (
+                      <div className="state-card danger" role="alert">
+                        <div className="state-head">
+                          <span className="state-icon">
+                            <AlertCircle size={20} />
+                          </span>
+                          <div className="state-title-wrap">
+                            <h3>Could not load activity</h3>
+                            <p className="muted">{historyError}</p>
+                          </div>
+                        </div>
+                        <div className="actions">
+                          <Button
+                            variant="primary"
+                            onClick={() => {
+                              toast.info("Retrying activity fetch…");
+                              setRevision((n) => n + 1);
+                            }}
+                          >
+                            <RefreshCw size={15} />
+                            Retry
+                          </Button>
+                        </div>
+                      </div>
+                    ) : historyLoading ? (
+                      <div className="skeleton-list" role="status">
+                        <span className="muted">Loading transactions…</span>
+                        <div className="skeleton-row" />
+                        <div className="skeleton-row" />
+                        <div className="skeleton-row" />
+                      </div>
+                    ) : (
+                      <ActivityList
+                        rows={
+                          page === "Wallet"
+                            ? filteredActivity.slice(0, 5)
+                            : filteredActivity
+                        }
+                        filtered={
+                          page === "Activity" && activityFilter !== "ALL"
+                        }
+                        onTopUp={() => {
+                          setError("");
+                          setTopUpOpen(true);
+                        }}
+                        onPayBill={() => navigate("Pay bill")}
+                      />
+                    )}
+
+                    {page === "Activity" &&
+                      (rows.length > 0 || historyPage > 0) && (
+                        <div className="pagination">
+                          <span className="muted">Page {historyPage + 1}</span>
+                          <div className="pagination-controls">
+                            <Button
+                              disabled={historyPage === 0 || historyLoading}
+                              onClick={() => setHistoryPage((i) => i - 1)}
+                            >
+                              Previous
+                            </Button>
+                            <Button
+                              disabled={rows.length < 10 || historyLoading}
+                              onClick={() => setHistoryPage((i) => i + 1)}
+                            >
+                              Next
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                  </section>
+                )}
+
+                {page === "Pay bill" &&
+                  (payment ? (
+                    <PaymentStatusCard
+                      payment={payment}
+                      busy={busy}
+                      onRefresh={refreshPaymentStatus}
+                      onReset={() => {
+                        rememberPayment(null);
+                        setFields({});
+                        setError("");
+                      }}
+                      onViewActivity={() => navigate("Activity")}
+                      onTopUp={() => {
+                        setError("");
+                        setTopUpOpen(true);
+                      }}
+                    />
+                  ) : paymentAttempt ? (
+                    <section
+                      className="state-card compact warning"
+                      aria-label="Recover payment submission"
+                    >
+                      <div className="state-head">
+                        <span className="state-icon">
+                          <AlertTriangle size={20} />
+                        </span>
+                        <div className="state-title-wrap">
+                          <span className="status-badge">
+                            Submission uncertain
+                          </span>
+                          <h2>Check your submission</h2>
+                          <p className="muted">
+                            The previous payment attempt did not receive a final
+                            response. Retry with the same idempotency key to
+                            prevent duplicate charges.
+                          </p>
+                        </div>
+                      </div>
+                      <dl className="detail-list">
+                        <div>
+                          <dt>Idempotency key</dt>
+                          <dd className="mono">{paymentAttempt.key}</dd>
+                        </div>
+                        {paymentAttempt.payload.billAmount && (
+                          <div>
+                            <dt>Bill amount</dt>
+                            <dd>{money(paymentAttempt.payload.billAmount)}</dd>
+                          </div>
+                        )}
+                      </dl>
+                      <div className="actions">
+                        <Button
+                          variant="primary"
+                          disabled={busy}
+                          onClick={pay}
+                        >
+                          {busy ? "Checking…" : "Retry payment"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => {
+                            savePayment(null);
+                            toast.info("Cleared pending attempt.");
+                          }}
+                        >
+                          Start over
+                        </Button>
+                      </div>
+                    </section>
+                  ) : (
+                    <>
+                      {catalogError ? (
+                        <div className="state-card compact danger" role="alert">
+                          <div className="state-head">
+                            <span className="state-icon">
+                              <AlertCircle size={20} />
+                            </span>
+                            <div className="state-title-wrap">
+                              <h3>Could not load billers</h3>
+                              <p className="muted">{catalogError}</p>
+                            </div>
+                          </div>
+                          <div className="actions">
+                            <Button
+                              variant="primary"
+                              onClick={() => {
+                                toast.info("Reloading biller catalog…");
+                                setCatalogRefresh((n) => n + 1);
+                              }}
+                            >
+                              <RefreshCw size={15} />
+                              Retry catalog
+                            </Button>
+                          </div>
+                        </div>
+                      ) : catalogLoading && !billers.length ? (
+                        <div
+                          className="state-card compact"
+                          role="status"
+                          style={{ marginBottom: 16 }}
+                        >
+                          <div className="state-head">
+                            <span className="state-icon">
+                              <Loader2 size={20} className="spin" />
+                            </span>
+                            <div className="state-title-wrap">
+                              <h3>Loading billers…</h3>
+                              <p className="muted">
+                                Fetching active Egypt utility billers and fee
+                                rules.
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="form-card">
+                        <form className="form in-card" onSubmit={inquire}>
+                          <Label>Biller</Label>
+                          <div
+                            className="choice-grid"
+                            role="group"
+                            aria-label="Biller"
+                          >
+                            {billers.map((biller) => {
+                              const selected = biller.id === billerId;
+                              return (
+                                <button
+                                  key={biller.id}
+                                  type="button"
+                                  className="choice-btn"
+                                  aria-pressed={selected}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setBillerId(biller.id);
+                                    setServiceId(
+                                      biller.services.length === 1
+                                        ? biller.services[0].id
+                                        : "",
+                                    );
+                                    setFields({});
+                                    setQuote(null);
+                                  }}
+                                >
+                                  <span className="choice-icon">
+                                    <BillerIcon biller={biller} />
+                                  </span>
+                                  <span className="choice-meta">
+                                    <span className="choice-name">
+                                      {biller.name}
+                                    </span>
+                                    <span className="choice-sub">
+                                      {biller.services.length === 1
+                                        ? biller.services[0].name
+                                        : `${biller.services.length} services`}
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {selectedBiller &&
+                          selectedBiller.services.length > 1 ? (
+                            <>
+                              <Label>Service</Label>
+                              <div
+                                className="choice-grid"
+                                role="group"
+                                aria-label="Service"
+                              >
+                                {selectedBiller.services.map((item) => {
+                                  const selected = item.id === serviceId;
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      className="choice-btn"
+                                      aria-pressed={selected}
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setServiceId(item.id);
+                                        setFields({});
+                                        setQuote(null);
+                                      }}
+                                    >
+                                      <span className="choice-icon">
+                                        <ServiceIcon name={item.name} />
+                                      </span>
+                                      <span className="choice-meta">
+                                        <span className="choice-name">
+                                          {item.name}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          ) : selectedBiller && service ? (
+                            <div className="form-pair">
+                              <Label>Service</Label>
+                              <div className="service-direct-pill">
+                                <ServiceIcon name={service.name} />
+                                <span>{service.name}</span>
+                              </div>
+                            </div>
+                          ) : null}
+                          {service?.requiredInputFields.map((field) => (
+                            <div className="form-pair" key={field.name}>
+                              <Label htmlFor={"bill-" + field.name}>
+                                {field.label}
+                              </Label>
+                              <Input
+                                id={"bill-" + field.name}
+                                required={field.required}
+                                disabled={busy}
+                                value={fields[field.name] ?? ""}
+                                onChange={(e) => {
+                                  setFields({
+                                    ...fields,
+                                    [field.name]: e.target.value,
+                                  });
+                                  setQuote(null);
+                                }}
+                              />
+                            </div>
+                          ))}
+                          <div className="button-row">
+                            <Button
+                              variant="primary"
+                              disabled={busy || !service}
+                            >
+                              {busy ? "Checking…" : "Check bill"}
+                            </Button>
+                          </div>
+                        </form>
+                      </div>
+
+                      {quote && (
+                        <section className="quote" aria-label="Bill summary">
+                          <h2>Review payment</h2>
+                          <dl>
+                            {[
+                              ["Bill", quote.billAmount],
+                              ["Fee", quote.feeAmount],
+                              ["Total", quote.totalAmount],
+                              [
+                                "Daily limit remaining",
+                                quote.remainingDailyLimit,
+                              ],
+                            ].map(([key, value]) => (
+                              <div key={key}>
+                                <dt>{key}</dt>
+                                <dd>{money(value)}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          <div className="actions">
+                            <Button
+                              variant="primary"
+                              disabled={busy}
+                              onClick={pay}
+                            >
+                              {busy ? "Sending…" : "Confirm payment"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => setQuote(null)}
+                            >
+                              Edit details
+                            </Button>
+                          </div>
+                        </section>
+                      )}
+                    </>
+                  ))}
+
+                {page === "Verification" && (
+                  <>
+                    <div className="tier-grid">
+                      <div
+                        className={
+                          tierLabel === "BASIC"
+                            ? "tier-card active"
+                            : "tier-card"
+                        }
+                      >
+                        <div className="heading-row">
+                          <h3>Basic tier</h3>
+                          {tierLabel === "BASIC" && (
+                            <span className="status-badge">Current</span>
+                          )}
+                        </div>
+                        <p className="muted">
+                          Daily limit: <strong>5,000.00 EGP</strong>
+                        </p>
+                        <p className="muted">
+                          Standard wallet registration with instant utility bill
+                          access.
+                        </p>
+                      </div>
+                      <div
+                        className={
+                          tierLabel === "VERIFIED"
+                            ? "tier-card active"
+                            : "tier-card"
+                        }
+                      >
+                        <div className="heading-row">
+                          <h3>Verified tier</h3>
+                          {tierLabel === "VERIFIED" && (
+                            <span className="status-badge">Current</span>
+                          )}
+                        </div>
+                        <p className="muted">
+                          Daily limit: <strong>30,000.00 EGP</strong>
+                        </p>
+                        <p className="muted">
+                          Higher daily limits unlocked after submitting a valid
+                          national ID or passport reference.
+                        </p>
+                      </div>
+                    </div>
+
+                    {verificationSubmitted ? (
+                      <section className="state-card compact success">
+                        <div className="state-head">
+                          <span className="state-icon">
+                            <CheckCircle2 size={20} />
+                          </span>
+                          <div className="state-title-wrap">
+                            <span className="status-badge">Submitted</span>
+                            <h2>Verification request received</h2>
+                            <p className="muted">
+                              Your document reference has been queued for
+                              review. Limits update automatically upon approval.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="actions">
+                          <Button
+                            variant="primary"
+                            onClick={() => navigate("Wallet")}
+                          >
+                            Back to Wallet
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => setVerificationSubmitted(false)}
+                          >
+                            Submit another reference
+                          </Button>
+                        </div>
+                      </section>
+                    ) : (
+                      <div className="form-card">
+                        <form className="form in-card" onSubmit={verify}>
+                          <Label htmlFor="document">Document reference</Label>
+                          <Input
+                            id="document"
+                            name="documentRef"
+                            placeholder="e.g. NID-29901011234567"
+                            required
+                          />
+                          <div className="button-row">
+                            <Button variant="primary" disabled={busy}>
+                              {busy ? "Submitting…" : "Request verification"}
+                            </Button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </main>
+      </div>
+
+      <Overlay
+        open={drawer}
+        onOpenChange={setDrawer}
+        sheet
+        title="PayLink"
+        description="Wallet navigation"
+      >
+        {navList}
+        <Button
+          onClick={() => {
+            setDrawer(false);
+            switchMode();
+          }}
+        >
+          {preview ? "Exit preview" : "Preview mode"}
+        </Button>
+      </Overlay>
+
+      <Overlay
+        open={topUpOpen}
+        onOpenChange={(open) => {
+          if (!busy) {
+            setTopUpOpen(open);
+            setError("");
+          }
+        }}
+        title="Top up wallet"
+        description="Use a demo card to add money in EGP."
+      >
+        <form className="form" onSubmit={topUp}>
+          {error && (
+            <div className="feedback danger" role="alert">
+              <AlertCircle size={17} />
+              <span>{error}</span>
+            </div>
+          )}
+          <Label htmlFor="top-up-amount">Amount (EGP)</Label>
+          <Input
+            id="top-up-amount"
+            inputMode="decimal"
+            value={topUpAttempt?.payload.amount ?? amount}
+            disabled={!!topUpAttempt || busy}
+            onChange={(e) => setAmount(e.target.value)}
+            required
+          />
+          {!topUpAttempt && (
+            <div className="preset-row" aria-label="Quick amounts">
+              {["100.00", "250.00", "500.00", "1000.00"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="preset-chip"
+                  disabled={busy}
+                  onClick={() => setAmount(preset)}
+                >
+                  +{preset} EGP
+                </button>
+              ))}
+            </div>
+          )}
+          {topUpAttempt && !busy && (
+            <p className="muted">
+              The previous top-up may have gone through. Retry the same request
+              to check.
+            </p>
+          )}
+          <div className="button-row">
+            <Button disabled={busy} variant="primary">
+              {busy
+                ? "Submitting…"
+                : topUpAttempt
+                  ? "Retry top-up"
+                  : "Confirm top-up"}
+            </Button>
+          </div>
+        </form>
+      </Overlay>
+    </div>
+  );
+}

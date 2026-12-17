@@ -1,7 +1,7 @@
 # Adapter and Factory Patterns — Biller Integration
 
 **Traceability:** FR-6, FR-7, FR-8, FR-9, FR-13–FR-15; hard cases #2, #3, #6 and #8; brief sections 2.2, 2.4, 2.7 and 3.
-**Status:** documents the ElectroCo v1 adapter/factory design and its payment-port bridge. The bridge, customer-input persistence, and ElectroCo settlement export are in stacked open PRs and are not yet on `main`. AquaCo, TopUpNet callback processing, and ElectroCo v2 remain follow-up work; proposed protocols are not represented as approved external contracts.
+**Status:** ElectroCo v1 adapter/factory, catalog bridge, and settlement export are merged on `main` (PR #23 merged at `1c91e64`). AquaCo and TopUpNet mock adapters are under follow-up review. Their protocols are PayLink mock contracts adopted for implementation by Yehia, not claims about external providers. TopUpNet callback application still needs Joy's state-update operation and Andrew's audit/event agreement; ElectroCo v2 remains blocked by U-DEC-01.
 
 ## The problem
 
@@ -49,4 +49,4 @@ The boundary reduces protocol coupling and gives each adapter focused tests. It 
 
 ## Follow-up verification
 
-When AquaCo and TopUpNet contracts are agreed, add protocol mapping and tests without changing payment orchestration. Verify hard cases #2, #3, #6 and #8 through application and database integration tests. For ElectroCo v2, report the exact changed file list and prove that only integration/configuration files changed, as required by section 3.
+The AquaCo and TopUpNet mock adapters keep protocol mapping behind `BillerGateway` without changing payment orchestration. Verify hard cases #2, #3, #6 and #8 through application and database integration tests. TopUpNet callback application requires Joy's safe update operation and Andrew's audit/event agreement. For ElectroCo v2, report the exact changed file list and prove that only integration/configuration files changed, as required by section 3.

@@ -1,0 +1,33 @@
+const id = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
+export function allowedRoute(method: string, path: string[]) {
+  const [group, key, operation] = path;
+  if (method === "GET") {
+    if (group === "billers") return path.length === 1;
+    if (group === "preview") return path.length === 2 && key === "account";
+    if (group === "payments" || group === "customers")
+      return path.length === 2 && id.test(key);
+    return (
+      group === "wallets" &&
+      path.length === 3 &&
+      id.test(key) &&
+      ["balance", "transactions"].includes(operation)
+    );
+  }
+  if (method !== "POST") return false;
+  if (group === "preview") return path.length === 2 && key === "reset";
+  if (group === "customers")
+    return (
+      path.length === 1 ||
+      (path.length === 3 &&
+        id.test(key) &&
+        operation === "verification-requests")
+    );
+  if (group === "payments")
+    return path.length === 1 || (path.length === 2 && key === "inquiry");
+  return (
+    group === "wallets" &&
+    path.length === 3 &&
+    id.test(key) &&
+    operation === "top-ups"
+  );
+}

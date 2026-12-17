@@ -1,0 +1,179 @@
+package com.paylink.preview;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.paylink.accounts.api.Balances;
+import com.paylink.accounts.api.TransactionView;
+import com.paylink.accounts.service.WalletHistoryService;
+import com.paylink.accounts.service.WalletService;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+@SpringBootTest
+class PreviewSeedServiceTest {
+
+    @Autowired private PreviewSeedService previewSeedService;
+    @Autowired private WalletService walletService;
+    @Autowired private WalletHistoryService historyService;
+    @Autowired private JdbcTemplate jdbc;
+
+    @Test
+    void reseedsPreviewWalletWithTraceableBalancesAndStaysIsolated() {
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS billers ("
+                        + "id UUID PRIMARY KEY, code VARCHAR(50) NOT NULL UNIQUE, "
+                        + "name VARCHAR(255) NOT NULL, protocol VARCHAR(50) NOT NULL, "
+                        + "is_active BOOLEAN NOT NULL DEFAULT TRUE)");
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS services ("
+                        + "id UUID PRIMARY KEY, biller_id UUID NOT NULL, "
+                        + "name VARCHAR(255) NOT NULL, service_type VARCHAR(50) NOT NULL, "
+                        + "min_amount DECIMAL(18,2) NOT NULL, max_amount DECIMAL(18,2) NOT NULL, "
+                        + "is_active BOOLEAN NOT NULL DEFAULT TRUE)");
+
+        List<UUID> createdBillerIds = new ArrayList<>();
+        List<UUID> createdServiceIds = new ArrayList<>();
+
+        try {
+            ensureBillerAndService(
+                    "3f4f3af2-63b5-4ad4-9bb0-000000000001",
+                    "ELECTROCO",
+                    "ElectroCo",
+                    "REST_JSON",
+                    "3f4f3af2-63b5-4ad4-9bb0-000000000002",
+                    "Electricity bill",
+                    "ELECTRICITY",
+                    new BigDecimal("5.00"),
+                    createdBillerIds,
+                    createdServiceIds);
+            ensureBillerAndService(
+                    "3f4f3af2-63b5-4ad4-9bb0-000000000011",
+                    "AQUACO",
+                    "AquaCo",
+                    "SOAP_XML",
+                    "3f4f3af2-63b5-4ad4-9bb0-000000000012",
+                    "Water bill",
+                    "WATER",
+                    new BigDecimal("5.00"),
+                    createdBillerIds,
+                    createdServiceIds);
+            ensureBillerAndService(
+                    "3f4f3af2-63b5-4ad4-9bb0-000000000021",
+                    "TOPUPNET",
+                    "TopUpNet",
+                    "ASYNC_CALLBACK",
+                    "3f4f3af2-63b5-4ad4-9bb0-000000000022",
+                    "Mobile top-up",
+                    "MOBILE_TOPUP",
+                    new BigDecimal("1.00"),
+                    createdBillerIds,
+                    createdServiceIds);
+
+            PreviewAccountView account = previewSeedService.reseedPreviewWallet();
+            assertThat(account.customerId()).isEqualTo(PreviewSeedService.PREVIEW_CUSTOMER_ID);
+            assertThat(account.walletId()).isEqualTo(PreviewSeedService.PREVIEW_WALLET_ID);
+            assertThat(account.preview()).isTrue();
+
+            Balances balances = walletService.getBalances(account.walletId());
+            assertThat(balances.available()).isEqualByComparingTo(new BigDecimal("25793.75"));
+            assertThat(balances.held()).isEqualByComparingTo(new BigDecimal("1713.75"));
+
+            List<TransactionView> page1 = historyService.history(account.walletId(), 0, 50);
+            assertThat(page1).hasSize(24);
+
+            // Mutate preview wallet with a top-up, then verify reseed restores exact baseline
+            walletService.credit(
+                    account.walletId(), new BigDecimal("500.00"), "TOP_UP", "PRV-MUTATE-TEST");
+            assertThat(walletService.getBalances(account.walletId()).available())
+                    .isEqualByComparingTo(new BigDecimal("26293.75"));
+
+            previewSeedService.reseedPreviewWallet();
+            assertThat(walletService.getBalances(account.walletId()).available())
+                    .isEqualByComparingTo(new BigDecimal("25793.75"));
+        } finally {
+            jdbc.update(
+                    "DELETE FROM audit_log WHERE actor_id = ? OR entity_id IN (?, ?)",
+                    PreviewSeedService.SEED_ACTOR_ID,
+                    PreviewSeedService.PREVIEW_CUSTOMER_ID,
+                    PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update(
+                    "DELETE FROM verification_requests WHERE customer_id = ?",
+                    PreviewSeedService.PREVIEW_CUSTOMER_ID);
+            jdbc.update(
+                    "DELETE FROM fraud_account_blocks WHERE customer_id = ?",
+                    PreviewSeedService.PREVIEW_CUSTOMER_ID);
+            jdbc.update(
+                    "DELETE FROM ledger_entries WHERE wallet_id = ?",
+                    PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update(
+                    "DELETE FROM holds WHERE wallet_id = ?", PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update(
+                    "DELETE FROM payments WHERE wallet_id = ?",
+                    PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update("DELETE FROM wallets WHERE id = ?", PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update(
+                    "DELETE FROM customers WHERE id = ?", PreviewSeedService.PREVIEW_CUSTOMER_ID);
+            for (UUID serviceId : createdServiceIds) {
+                jdbc.update("DELETE FROM services WHERE id = ?", serviceId);
+            }
+            for (UUID billerId : createdBillerIds) {
+                jdbc.update("DELETE FROM billers WHERE id = ?", billerId);
+            }
+        }
+    }
+
+    private void ensureBillerAndService(
+            String defaultBillerId,
+            String code,
+            String name,
+            String protocol,
+            String defaultServiceId,
+            String serviceName,
+            String serviceType,
+            BigDecimal minAmount,
+            List<UUID> createdBillerIds,
+            List<UUID> createdServiceIds) {
+        List<UUID> existingBillers =
+                jdbc.query(
+                        "SELECT id FROM billers WHERE code = ?",
+                        (rs, i) -> UUID.fromString(rs.getString("id")),
+                        code);
+        UUID billerId;
+        if (existingBillers.isEmpty()) {
+            billerId = UUID.fromString(defaultBillerId);
+            jdbc.update(
+                    "INSERT INTO billers (id, code, name, protocol, is_active) VALUES (?, ?, ?, ?, TRUE)",
+                    billerId,
+                    code,
+                    name,
+                    protocol);
+            createdBillerIds.add(billerId);
+        } else {
+            billerId = existingBillers.getFirst();
+        }
+
+        Integer serviceCount =
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM services WHERE biller_id = ? AND is_active = TRUE",
+                        Integer.class,
+                        billerId);
+        if (serviceCount == null || serviceCount == 0) {
+            UUID serviceId = UUID.fromString(defaultServiceId);
+            jdbc.update(
+                    "INSERT INTO services (id, biller_id, name, service_type, min_amount, max_amount, is_active) "
+                            + "VALUES (?, ?, ?, ?, ?, 10000.00, TRUE)",
+                    serviceId,
+                    billerId,
+                    serviceName,
+                    serviceType,
+                    minAmount);
+            createdServiceIds.add(serviceId);
+        }
+    }
+}

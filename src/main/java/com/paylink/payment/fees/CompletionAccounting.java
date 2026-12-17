@@ -5,15 +5,15 @@ import com.paylink.accounts.service.AgentCommissionService;
 import com.paylink.accounts.service.SystemWalletService;
 import com.paylink.payment.domain.Payment;
 import com.paylink.payment.port.PaymentCompletionListener;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** Records PayLink's fee income and the agent's commission (section 2.2, step 7). */
+/**
+ * Records PayLink's fee income and the agent's commission (section 2.2, step 7). Every step is
+ * idempotent, so {@link AccountingRecoveryJob} can safely run it again after a failure.
+ */
 @Component
 public class CompletionAccounting implements PaymentCompletionListener {
-
-    private static final Logger log = LoggerFactory.getLogger(CompletionAccounting.class);
 
     private final WalletOperations wallet;
     private final SystemWalletService systemWallets;
@@ -42,12 +42,13 @@ public class CompletionAccounting implements PaymentCompletionListener {
         if (payment.getAgentId() == null) {
             return;
         }
-        systemWallets
-                .agentWalletId(payment.getAgentId())
-                .ifPresentOrElse(
-                        agentWallet ->
-                                commissions.creditCommission(
-                                        agentWallet, payment.getId(), payment.getFeeAmount()),
-                        () -> log.warn("No wallet for agent {}", payment.getAgentId()));
+        UUID agentWallet =
+                systemWallets
+                        .agentWalletId(payment.getAgentId())
+                        .orElseThrow(
+                                () ->
+                                        new IllegalStateException(
+                                                "No wallet for agent " + payment.getAgentId()));
+        commissions.creditCommission(agentWallet, payment.getId(), payment.getFeeAmount());
     }
 }

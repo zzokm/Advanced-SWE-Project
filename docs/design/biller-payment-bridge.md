@@ -1,7 +1,7 @@
 # Payment and Biller Bridge
 
 **Traceability:** FR-6–FR-9, FR-13–FR-15, FR-22; hard cases #2, #3, #6 and #8.
-**Status:** implementation is in an open stacked PR; verify the current task register before treating it as merged.
+**Status:** ElectroCo catalog/payment bridge merged in PR #23 at main `1c91e64`. AquaCo and TopUpNet adapter/mock additions are in a follow-up branch and are not yet merged.
 
 ## Request routing
 
@@ -9,7 +9,7 @@
 
 Inquiry accepts either the existing `customerReference` field or a `customerInput` object. The legacy reference is mapped only when the service has exactly one configured field. Payment accepts named values in `customerInput`. The bridge rejects inactive or mismatched catalog IDs, unknown fields, missing required values, values that fail a configured pattern, and amounts outside the service range before creating a payment or placing a wallet hold. Error text identifies the field but never repeats a submitted value.
 
-Docker Compose enables the adapter with `PAYLINK_BILLERS_INTEGRATION_ENABLED=true`. The default application profile keeps the payment placeholders for isolated tests. The local catalog seed creates one ElectroCo electricity service with a required `meterNumber` input. Other billers must be created through the catalog admin API or later seed/configuration work.
+Docker Compose enables the adapter with `PAYLINK_BILLERS_INTEGRATION_ENABLED=true`. The default application profile keeps the payment placeholders for isolated tests. Migrations seed ElectroCo, AquaCo and TopUpNet services for the Docker demo. AquaCo requires `accountNo`; TopUpNet requires `mobileNumber` and takes a decimal-string `amount` during inquiry.
 
 ## Payment and status results
 
@@ -29,5 +29,6 @@ Validated customer input is stored as JSON text on the payment so an idempotent 
 
 - The payment retry caller must query status instead of resubmitting an indeterminate payment (J-PAY-02, Joy).
 - The payment failure event must carry `failureCode`, and the notification owner must select customer text from the stable code list (Andrew/Joy event work).
-- AquaCo and TopUpNet adapters/mocks must follow the merged settlement CSV contract. Their payment/callback wire details remain subject to the contract decisions in the task register.
-- A full register, top-up, inquiry and pay API/database journey is still required for final acceptance; the task register records its owner and evidence status.
+- AquaCo and TopUpNet mock protocols are documented in [`../biller-contract-proposals.md`](../biller-contract-proposals.md). Yehia adopted those mock defaults for implementation; team/instructor ratification remains open.
+- AquaCo has no status-query operation in the adopted proposal; unresolved results remain `UNKNOWN`. TopUpNet delivers final status by signed callback, but callback application remains blocked on Joy's idempotent payment-state operation and Andrew's audit/event convention.
+- `ElectroCoJourneyIntegrationTest` covers register, wallet top-up, inquiry, and payment with a database and a local ElectroCo HTTP server. It is an in-process integration test; Docker Compose acceptance still needs a Docker-capable run.
