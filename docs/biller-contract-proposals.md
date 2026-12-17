@@ -32,13 +32,29 @@ Suggested mock:
 - Authentication: shared HMAC-SHA256 over the exact raw request body, sent in `X-TopUpNet-Signature`, with a configured secret; compare in constant time. Reject missing/invalid signatures. Keep secrets in environment/configuration, never in source control.
 - A valid first event applies the Joy-owned payment-state update operation. Repeated event IDs are acknowledged without a second state transition or money movement and produce a duplicate audit/event record as agreed with Andrew.
 
-The mock waits 60 seconds by default before finalizing and attempting callback delivery. `TOPUPNET_CALLBACK_URL` and `TOPUPNET_CALLBACK_SECRET` enable delivery; `TOPUPNET_FINAL_STATUS` selects `SUCCESS` or `FAILED`; `TOPUPNET_DUPLICATE_CALLBACK=true` sends the same successful event twice for hard case #6. Its settlement endpoint lists only successful callbacks. The application callback receiver is still pending Joy's state-update operation and Andrew's audit/event agreement.
+The mock waits 60 seconds by default before finalizing and attempting callback delivery. `TOPUPNET_CALLBACK_URL` and `TOPUPNET_CALLBACK_SECRET` enable delivery; `TOPUPNET_FINAL_STATUS` selects `SUCCESS` or `FAILED`; `TOPUPNET_DUPLICATE_CALLBACK=true` sends the same successful event twice for hard case #6. Its settlement endpoint lists only successful callbacks. The PayLink receiver, transactional state update and duplicate audit/event handling are on main via PR #41.
 
-The exact callback proposal is adopted for mock implementation by Yehia on 2026-12-14. It remains a mock contract, not a claim about an external provider. Joy must expose a safe idempotent callback operation for payment state changes; Andrew must confirm the audit/event record contract. Those integrations remain blocked until their owners agree the interfaces.
+The exact callback proposal is adopted for mock implementation by Yehia on 2026-12-14. It remains a mock contract, not a claim about an external provider. PR #41 integrates the state update and audit/event handling. The team should record ratification of the callback and header-auth conventions under U-DEC-02.
 
-## ElectroCo v2 decision record needed
+## ElectroCo v2 mock contract
 
-The brief says fields change, amounts convert from pounds to piasters, and each request is signed. It does not identify changed field names, signing algorithm, canonical bytes/string, key location, signature header, response signature expectations, or rounding behavior. This file intentionally does not invent those details. Once the team/instructor records them, implement v2 only in ElectroCo integration/configuration and list every changed file in the report.
+The user approved this PayLink mock contract on 2026-12-17 for implementation. This records project approval for the mock; external ElectroCo specifications and instructor ratification have not been verified.
+
+- Inquiry sends `meterId` and signs its UTF-8 value.
+- Payment sends `paymentReference`, `meterId` and integer `amountPiasters`. Convert EGP by multiplying by 100 using exact decimal arithmetic and reject fractional piasters.
+- Sign the UTF-8 string `paymentReference + "\n" + meterId + "\n" + amountPiasters` without a trailing newline using HMAC-SHA256. Send lowercase hexadecimal in `X-ElectroCo-Signature`.
+- The status query signs the payment reference. Responses retain the existing mock response shape.
+- Set `ELECTROCO_VERSION=v2` and supply `ELECTROCO_V2_SIGNING_KEY` to both application and mock. The default remains v1. Keep keys outside source control. Response signatures and key rotation are outside this mock contract and remain unverified.
+
+### Changed files for the v2 implementation
+
+- `src/main/java/com/paylink/biller/integration/electroco/ElectroCoGateway.java`
+- `src/main/java/com/paylink/biller/integration/electroco/ElectroCoProperties.java`
+- `src/main/resources/application.yml` and `src/main/resources/application-docker.yml`
+- `mocks/electroco/server.py` and `docker-compose.yml`
+- `src/test/java/com/paylink/biller/integration/electroco/ElectroCoGatewayTest.java`
+
+The implementation is local and awaits teammate review and merge. Contract tests cover canonical signatures, integer conversion, missing keys and fractional piasters.
 
 ## FR-27 refund policy decision needed
 

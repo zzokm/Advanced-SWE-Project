@@ -4,6 +4,8 @@ services:
       context: ./mocks/electroco
     container_name: paylink-electroco-mock
     environment:
+      ELECTROCO_VERSION: ${ELECTROCO_VERSION:-v1}
+      ELECTROCO_V2_SIGNING_KEY: ${ELECTROCO_V2_SIGNING_KEY:-}
       BILLER_SETTLEMENT_DISCREPANCY: ${BILLER_SETTLEMENT_DISCREPANCY:-none}
     ports:
       - "8091:8080"
@@ -97,6 +99,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/paylink
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink
+      ELECTROCO_VERSION: ${ELECTROCO_VERSION:-v1}
+      ELECTROCO_V2_SIGNING_KEY: ${ELECTROCO_V2_SIGNING_KEY:-}
       ELECTROCO_BASE_URL: http://electroco:8080
       AQUACO_BASE_URL: http://aquaco:8080
       TOPUPNET_BASE_URL: http://topupnet:8080

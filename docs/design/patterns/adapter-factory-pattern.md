@@ -1,7 +1,7 @@
 # Adapter and Factory Patterns — Biller Integration
 
 **Traceability:** FR-6, FR-7, FR-8, FR-9, FR-13–FR-15; hard cases #2, #3, #6 and #8; brief sections 2.2, 2.4, 2.7 and 3.
-**Status:** ElectroCo v1 adapter/factory, catalog bridge, and settlement export are merged on `main` (PR #23 merged at `1c91e64`). AquaCo and TopUpNet mock adapters are under follow-up review. Their protocols are PayLink mock contracts adopted for implementation by Yehia, not claims about external providers. TopUpNet callback application still needs Joy's state-update operation and Andrew's audit/event agreement; ElectroCo v2 remains blocked by U-DEC-01.
+**Status:** ElectroCo, AquaCo and TopUpNet adapters, catalog bridge and settlement exports are on main through [PR #23](https://github.com/zzokm/Advanced-SWE-Project/pull/23) and [PR #27](https://github.com/zzokm/Advanced-SWE-Project/pull/27). Signed callback, state update and audit integration landed in [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41). Team ratification remains open under U-DEC-02 and v2 awaits U-DEC-01.
 
 ## The problem
 
@@ -36,7 +36,7 @@ The initial design used a gateway interface and code-based factory, which fit th
 
 ## Critique and limits
 
-The boundary reduces protocol coupling and gives each adapter focused tests. It does not establish authentication, signature validation, callback replay protection, or provider availability isolation. The bridge maps stable failure codes and only returns a definite refusal as `REFUSED`; timeouts and unclassified errors remain indeterminate so `Unknown` keeps funds held. The retry worker still resubmits an `UNKNOWN` payment; Joy's follow-up must use the exposed status-query operation before any repeat submission.
+The boundary reduces protocol coupling and gives each adapter focused tests. The TopUpNet receiver verifies HMAC signatures and guards duplicate state changes. Admin attribution remains a trusted-header boundary. The bridge maps stable failure codes and only returns a definite refusal as `REFUSED`; timeouts and unclassified errors remain indeterminate so `Unknown` keeps funds held. The retry worker queries status for `UNKNOWN` payments via PR #41.
 
 ## Pattern map
 
@@ -49,4 +49,4 @@ The boundary reduces protocol coupling and gives each adapter focused tests. It 
 
 ## Follow-up verification
 
-The AquaCo and TopUpNet mock adapters keep protocol mapping behind `BillerGateway` without changing payment orchestration. Verify hard cases #2, #3, #6 and #8 through application and database integration tests. TopUpNet callback application requires Joy's safe update operation and Andrew's audit/event agreement. For ElectroCo v2, report the exact changed file list and prove that only integration/configuration files changed, as required by section 3.
+The AquaCo and TopUpNet adapters keep protocol mapping behind `BillerGateway`. PR #32 adds outage isolation and timeout TDD evidence. PR #41 adds the signed callback receiver and duplicate-safe application. PR #43 adds payment event/audit integration tests. ElectroCo v2 still requires U-DEC-01 approval and a changed-file report limited to integration/configuration.

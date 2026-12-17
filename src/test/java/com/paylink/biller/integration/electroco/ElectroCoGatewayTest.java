@@ -19,6 +19,59 @@ import org.springframework.web.client.RestClient;
 
 class ElectroCoGatewayTest {
     @Test
+    void v2SignsInquiryPaymentAndStatusWithExactPiasters() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var requests = new java.util.concurrent.LinkedBlockingQueue<String[]>();
+        server.createContext("/api/", exchange -> {
+            requests.add(new String[] {exchange.getRequestURI().getPath(),
+                    exchange.getRequestHeaders().getFirst("X-ElectroCo-Signature"),
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)});
+            String response = exchange.getRequestURI().getPath().equals("/api/inquiries")
+                    ? "{\"billerReference\":\"ELEC-M-1\",\"amount\":\"350.00\",\"currency\":\"EGP\"}"
+                    : "{\"status\":\"PAID\",\"externalReference\":\"E-1\"}";
+            byte[] bytes = response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var mapper = new ObjectMapper();
+            var gateway = new ElectroCoGateway(RestClient.builder(),
+                    new ElectroCoProperties(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+                            Duration.ofSeconds(2), "v2", "test-key"), mapper);
+            String reference = "PAY-11111111-1111-1111-1111-111111111111";
+            gateway.inquire(Map.of("meterNumber", "M-1"));
+            gateway.pay(reference, new BigDecimal("350.00"), Map.of("meterNumber", "M-1"));
+            assertThat(gateway.queryStatus(reference)).isEqualTo(BillerGateway.PaymentStatus.COMPLETED);
+            String[] inquiry = requests.remove();
+            assertThat(inquiry[1]).isEqualTo("44150f7702789b09c2ce5a590761af50564c81f32f6be47a313bcaec061ebbdf");
+            assertThat(mapper.readTree(inquiry[2]).get("meterId").asText()).isEqualTo("M-1");
+            String[] payment = requests.remove();
+            assertThat(payment[1]).isEqualTo("a583a6afc27f09906aa70360f9576500142d6f8052d617989530a40edc95cf66");
+            var json = mapper.readTree(payment[2]);
+            assertThat(json.get("amountPiasters").asInt()).isEqualTo(35000);
+            assertThat(json.get("paymentReference").asText()).isEqualTo(reference);
+            assertThat(json.has("amount")).isFalse();
+            assertThat(requests.remove()[1]).isNotBlank();
+            assertThatThrownBy(() -> gateway.pay(reference, new BigDecimal("1.001"), Map.of("meterNumber", "M-1")))
+                    .isInstanceOf(ArithmeticException.class);
+            assertThat(requests).isEmpty();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void v2RequiresSigningKey() {
+        var gateway = new ElectroCoGateway(RestClient.builder(),
+                new ElectroCoProperties(URI.create("http://127.0.0.1:1"), Duration.ofSeconds(1), "v2", ""),
+                new ObjectMapper());
+        assertThatThrownBy(() -> gateway.inquire(Map.of("meterNumber", "M-1")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("signing key");
+    }
+
+    @Test
     void mapsProviderRefusalToStableCodeAndCustomerSafeReason() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/payments", exchange -> {
