@@ -167,3 +167,7 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 ## Final acceptance criteria
 
 The delivery is acceptable only when every mandatory checkbox above has evidence in the tagged repository/report and no required feature is represented solely by an unmerged PR or undocumented chat decision. A clean-clone reviewer must be able to run the documented commands, start the complete stack, register/top-up/inquire/pay with mock billers, observe safe known-failure handling, inspect OpenAPI and audit records, and see all eight hard-case tests, >70% domain coverage, image builds and deployment health/rollback evidence. The report/demo must explain architecture, patterns, ElectroCo v2 isolation, performance/availability, deployment comparison and AI-use critique.
+
+### Frontend follow-up
+
+- [~] **UY-FE-01 — Mobile top-up input and navigation polish.** Follow-up branch validates and normalizes TopUpNet amounts and improves sidebar and error feedback. Desktop and phone fixture tests pass. See the task register for remaining live verification.
