@@ -17,7 +17,7 @@ docker compose up -d --build
 ```
 
 The application waits for PostgreSQL, applies Flyway migrations and starts on port `8080`.
-The Compose stack starts the ElectroCo, AquaCo and TopUpNet mock billers with the application, PostgreSQL and RabbitMQ. The current branch includes the AquaCo/TopUpNet mock work; that branch is still pending review and merge.
+The Compose stack starts the ElectroCo, AquaCo and TopUpNet mock billers with the application, PostgreSQL and RabbitMQ. All three mock integrations are included on main.
 
 | URL | Purpose |
 |---|---|
@@ -57,7 +57,7 @@ The Docker image, CI pipeline and the rest of the team use Java 21, so Java 21 i
 | `POST` | `/api/v1/payments/inquiry` | Bill inquiry: bill, fee, total and remaining daily limit |
 | `GET` | `/api/v1/payments/{paymentId}` | Payment status |
 
-`POST /api/v1/payments` returns the original result when the same idempotency key and payload are sent again, and `409` when the key is reused with a different payload. Pass biller-specific values in `customerInput`, for example `{"meterNumber":"123456"}`. Active catalog fields are validated before a payment is stored or money is held. The same values are retained with the payment for retries and are not returned in payment API responses or logged. Money is held before the biller is called; a biller that does not answer within 10 seconds (`paylink.payment.biller-timeout-ms`) makes the payment `UNKNOWN` with the money still held. The biller bridge exposes a status query; the scheduled retry caller still needs to use it instead of resubmitting an `UNKNOWN` payment.
+`POST /api/v1/payments` returns the original result when the same idempotency key and payload are sent again, and `409` when the key is reused with a different payload. Pass biller-specific values in `customerInput`, for example `{"meterNumber":"123456"}`. Active catalog fields are validated before a payment is stored or money is held. The same values are retained with the payment for retries and are not returned in payment API responses or logged. Money is held before the biller is called; a biller that does not answer within 10 seconds (`paylink.payment.biller-timeout-ms`) makes the payment `UNKNOWN` with the money still held. The scheduled retry caller queries status for an `UNKNOWN` payment.
 
 `POST /api/v1/payments/inquiry` creates no payment and moves no money. Send either `customerInput` or the legacy `customerReference` field; the latter maps to the only configured service input field. It answers `422` when the bill is outside the configured service range or the total would break the customer's daily limit, and `502` when the biller cannot answer. All limits are configuration values under `paylink.limits`.
 
@@ -72,11 +72,11 @@ curl -X POST http://localhost:8080/api/v1/payments \
 
 ## Integration mode
 
-Outside Docker Compose, the payment application uses `com.paylink.payment.stub.PlaceholderPortConfiguration` unless `paylink.billers.integration.enabled=true`; the placeholder biller confirms immediately and the placeholder inquiry returns 350.00 EGP. Docker Compose enables the catalog bridge and seeds ElectroCo, AquaCo and TopUpNet services. ElectroCo's payment path is merged to main; the AquaCo and TopUpNet adapter/mock additions are in a follow-up branch pending review.
+Outside Docker Compose, the payment application uses `com.paylink.payment.stub.PlaceholderPortConfiguration` unless `paylink.billers.integration.enabled=true`; the placeholder biller confirms immediately and the placeholder inquiry returns 350.00 EGP. Docker Compose enables the catalog bridge and seeds ElectroCo, AquaCo and TopUpNet services. All three adapter/mock paths are merged on main.
 
 For the Compose demo, read biller/service UUIDs from `GET /api/v1/billers`, then call inquiry and payment with `customerInput`. ElectroCo requires `meterNumber`; AquaCo requires `accountNo` and rejects payment above the due amount; TopUpNet requires `mobileNumber` and uses the requested decimal-string amount for inquiry. An inactive/mismatched service, unknown input field, missing required input, invalid pattern, or out-of-range amount is rejected before a wallet hold. `UNKNOWN` retains funds; do not treat a timeout as a failed payment.
 
-The mock contracts and settlement CSV are documented in [`docs/biller-contract-proposals.md`](docs/biller-contract-proposals.md) and [`docs/design/settlement-file-contract.md`](docs/design/settlement-file-contract.md). TopUpNet's mock can send an HMAC-signed callback, but PayLink's callback receiver/state update is not complete until Joy's idempotent payment operation and Andrew's audit/event convention are integrated. Its accepted payments therefore remain pending in PayLink until that work lands.
+The mock contracts and settlement CSV are documented in [`docs/biller-contract-proposals.md`](docs/biller-contract-proposals.md) and [`docs/design/settlement-file-contract.md`](docs/design/settlement-file-contract.md). TopUpNet sends an HMAC-signed callback to PayLink, which applies payment state changes idempotently and records callback audit events. Team ratification of the mock contract remains open.
 
 ## Design and Requirements
 

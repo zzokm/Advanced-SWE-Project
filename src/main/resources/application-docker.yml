@@ -11,6 +11,8 @@ paylink:
     electroco:
       base-url: ${ELECTROCO_BASE_URL:http://electroco:8080}
       timeout: ${ELECTROCO_TIMEOUT:10s}
+      version: ${ELECTROCO_VERSION:v1}
+      signing-key: ${ELECTROCO_V2_SIGNING_KEY:}
     aquaco:
       base-url: ${AQUACO_BASE_URL:http://aquaco:8080}
       timeout: ${AQUACO_TIMEOUT:10s}

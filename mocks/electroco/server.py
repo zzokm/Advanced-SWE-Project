@@ -3,6 +3,8 @@ import csv
 from datetime import date, datetime
 from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
+import hmac
 import json
 import os
 import time
@@ -56,6 +58,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def valid_signature(self, canonical):
+        key = os.getenv("ELECTROCO_V2_SIGNING_KEY", "")
+        supplied = self.headers.get("X-ElectroCo-Signature", "")
+        expected = hmac.new(key.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+        return bool(key) and hmac.compare_digest(expected, supplied)
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/actuator/health":
@@ -79,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/payments/"):
             ref = path.rsplit("/", 1)[-1]
+            if os.getenv("ELECTROCO_VERSION", "v1").lower() == "v2" and not self.valid_signature(ref):
+                return self.send_json(401, {"reason": "Invalid signature"})
             payment = self.payments.get(ref)
             if payment and payment.get("status") == "PENDING" and time.time() >= payment["settlesAt"]:
                 payment.update({"status": payment["finalStatus"], "settlesAt": None})
@@ -88,10 +98,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        v2 = os.getenv("ELECTROCO_VERSION", "v1").lower() == "v2"
+        if v2:
+            if self.path == "/api/inquiries":
+                canonical = body.get("meterId", "")
+            elif self.path == "/api/payments":
+                piasters = body.get("amountPiasters")
+                if type(piasters) is not int or piasters < 0:
+                    return self.send_json(400, {"reason": "Invalid amountPiasters"})
+                canonical = f'{body.get("paymentReference", "")}\n{body.get("meterId", "")}\n{piasters}'
+            else:
+                return self.send_json(404, {"reason": "Not found"})
+            if not self.valid_signature(canonical):
+                return self.send_json(401, {"reason": "Invalid signature"})
         if self.path == "/api/inquiries":
             delay = float(os.getenv("ELECTROCO_INQUIRY_DELAY_SECONDS", "0"))
             time.sleep(max(0, delay))
-            meter = body.get("meterNumber", "")
+            meter = body.get("meterId" if v2 else "meterNumber", "")
             if not meter:
                 return self.send_json(400, {"reason": "meterNumber is required"})
             amount = Decimal(os.getenv("ELECTROCO_BILL_AMOUNT", "350.00"))
@@ -112,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 payment = {"status": status, "externalReference": f"ELEC-PAY-{ref}"}
             payment.update({"externalReference": f"ELEC-PAY-{ref}",
-                       "amount": format(Decimal(str(body["amount"])), ".2f"),
+                       "amount": format((Decimal(body["amountPiasters"]) / 100 if v2 else Decimal(str(body["amount"]))), ".2f"),
                        "paidAt": datetime.now(CAIRO).isoformat(timespec="seconds") if status == "PAID" else None,
                        "reason": "Configured mock refusal" if status == "FAILED" else None}
             )

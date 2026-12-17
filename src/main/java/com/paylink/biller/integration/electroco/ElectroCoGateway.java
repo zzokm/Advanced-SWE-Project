@@ -6,6 +6,12 @@ import com.paylink.biller.integration.BillerFailureCode;
 import com.paylink.biller.integration.BillerGatewayException;
 import com.paylink.biller.integration.BillerTimeoutException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Locale;
@@ -40,15 +46,25 @@ public class ElectroCoGateway implements BillerGateway {
     @Override
     public InquiryResult inquire(Map<String, String> customerInput) {
         String meterNumber = required(customerInput, "meterNumber");
-        ElectroInquiry result = request("/api/inquiries", Map.of("meterNumber", meterNumber), ElectroInquiry.class);
+        ElectroInquiry result = request("/api/inquiries",
+                Map.of(properties.isV2() ? "meterId" : "meterNumber", meterNumber),
+                properties.isV2() ? sign(meterNumber) : null, ElectroInquiry.class);
         return new InquiryResult(billerCode(), result.billerReference(), result.amount(), result.currency(), result.description());
     }
 
     @Override
     public PaymentResult pay(String paymentReference, BigDecimal amount, Map<String, String> customerInput) {
-        ElectroPayment result = request("/api/payments",
-                Map.of("paymentReference", paymentReference, "amount", amount, "meterNumber", required(customerInput, "meterNumber")),
-                ElectroPayment.class);
+        String meter = required(customerInput, "meterNumber");
+        Object body;
+        String signature = null;
+        if (properties.isV2()) {
+            BigInteger piasters = amount.movePointRight(2).toBigIntegerExact();
+            body = Map.of("paymentReference", paymentReference, "meterId", meter, "amountPiasters", piasters);
+            signature = sign(paymentReference + "\n" + meter + "\n" + piasters);
+        } else {
+            body = Map.of("paymentReference", paymentReference, "amount", amount, "meterNumber", meter);
+        }
+        ElectroPayment result = request("/api/payments", body, signature, ElectroPayment.class);
         PaymentStatus status = mapStatus(result.status());
         BillerFailureCode failureCode = failureCode(status, result.status());
         return new PaymentResult(billerCode(), paymentReference, status, result.externalReference(), failureCode,
@@ -58,7 +74,7 @@ public class ElectroCoGateway implements BillerGateway {
     @Override
     public PaymentStatus queryStatus(String paymentReference) {
         try {
-            ElectroPayment result = read(send("GET", "/api/payments/" + paymentReference, null), ElectroPayment.class);
+            ElectroPayment result = read(send("GET", "/api/payments/" + paymentReference, null, properties.isV2() ? sign(paymentReference) : null), ElectroPayment.class);
             return mapStatus(result.status());
         } catch (RuntimeException ex) {
             if (isTimeout(ex)) throw new BillerTimeoutException(billerCode(), ex);
@@ -66,9 +82,9 @@ public class ElectroCoGateway implements BillerGateway {
         }
     }
 
-    private <T> T request(String path, Object body, Class<T> responseType) {
+    private <T> T request(String path, Object body, String signature, Class<T> responseType) {
         try {
-            return read(send("POST", path, write(body)), responseType);
+            return read(send("POST", path, write(body), signature), responseType);
         } catch (RuntimeException ex) {
             if (isTimeout(ex)) throw new BillerTimeoutException(billerCode(), ex);
             throw ex;
@@ -91,9 +107,10 @@ public class ElectroCoGateway implements BillerGateway {
         }
     }
 
-    private String send(String method, String path, String body) {
+    private String send(String method, String path, String body, String signature) {
         try {
             var builder = HttpRequest.newBuilder(URI.create(properties.baseUrl() + path)).timeout(timeout());
+            if (signature != null) builder.header("X-ElectroCo-Signature", signature);
             if ("POST".equals(method)) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
             else builder.GET();
             var response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
@@ -111,6 +128,19 @@ public class ElectroCoGateway implements BillerGateway {
             throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
         } catch (java.io.IOException ex) {
             throw new BillerGatewayException(BillerFailureCode.BILLER_ERROR, ex);
+        }
+    }
+
+    private String sign(String canonical) {
+        if (properties.signingKey() == null || properties.signingKey().isBlank()) {
+            throw new IllegalStateException("ElectroCo v2 signing key is required");
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(properties.signingKey().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("Could not sign ElectroCo request", ex);
         }
     }
 
