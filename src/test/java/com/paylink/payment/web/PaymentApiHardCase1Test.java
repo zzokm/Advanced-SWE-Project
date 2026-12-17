@@ -29,6 +29,20 @@ import org.springframework.test.web.servlet.MvcResult;
 class PaymentApiHardCase1Test {
 
     @Autowired MockMvc mvc;
+
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.paylink.payment.port.FeeCalculationPort fees;
+
+    @org.junit.jupiter.api.BeforeEach
+    void noFee() {
+        org.mockito.Mockito.when(
+                        fees.calculateFee(
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new java.math.BigDecimal("0.00"));
+    }
+
     @Autowired ObjectMapper json;
     @Autowired CustomerService customers;
     @Autowired WalletOperations wallet;

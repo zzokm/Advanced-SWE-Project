@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from uuid import uuid4
@@ -109,7 +110,7 @@ def main():
     admin_headers = {"X-Actor-Id": "admin-ci", "X-Actor-Role": "ADMIN"}
 
     history = call(f"/api/v1/support/payments/{payment['reference']}", headers=support_headers)
-    if history["status"] != "COMPLETED":
+    if history["payment"]["state"] != "COMPLETED":
         raise RuntimeError(f"Support payment lookup returned unexpected status: {history}")
 
     today = date.today().isoformat()
@@ -127,10 +128,14 @@ def main():
     if not imported.get("settlementId"):
         raise RuntimeError(f"Settlement import failed: {imported}")
 
-    reports = call(
-        f"/api/v1/reconciliation/reports?billerCode=ELECTROCO&date={today}",
-        headers=support_headers,
-    )
+    reports_path = f"/api/v1/reconciliation/reports?billerCode=ELECTROCO&date={today}"
+    reports = []
+    for attempt in range(30):
+        reports = call(reports_path, headers=support_headers)
+        if reports:
+            break
+        if attempt < 29:
+            time.sleep(1)
     if not reports:
         raise RuntimeError("Reconciliation reports endpoint returned no reports after import")
 
