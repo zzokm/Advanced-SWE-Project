@@ -50,6 +50,7 @@ paylink:
     topupnet:
       base-url: ${TOPUPNET_BASE_URL:http://localhost:8093}
       timeout: ${TOPUPNET_TIMEOUT:10s}
+      callback-secret: ${TOPUPNET_CALLBACK_SECRET:}
   notifications:
     max-retries: 3
     retry-delay: 2s

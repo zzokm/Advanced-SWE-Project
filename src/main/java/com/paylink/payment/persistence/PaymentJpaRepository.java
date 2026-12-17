@@ -17,6 +17,8 @@ public interface PaymentJpaRepository extends JpaRepository<PaymentEntity, UUID>
 
     Optional<PaymentEntity> findByReference(String reference);
 
+    Optional<PaymentEntity> findFirstByBillerExternalRef(String billerExternalRef);
+
     List<PaymentEntity> findByBillerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
             UUID billerId, OffsetDateTime start, OffsetDateTime end);
 

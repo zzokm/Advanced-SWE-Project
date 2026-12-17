@@ -1,14 +1,20 @@
 package com.paylink.payment.port;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Port for Joy's idempotent payment-state update on verified TopUpNet callbacks (J-CB-01, FR-14).
- * Replaced when J-CB-01 is implemented on {@code PaymentService}.
+ * Implementations must transition the payment at most once and must not change a final payment.
  */
 public interface CallbackStatePort {
 
     CallbackApplyResult applyVerifiedCallback(CallbackCommand command);
+
+    /** Resolves the stored payment id for duplicate audit records without changing state. */
+    default Optional<UUID> findPaymentId(CallbackCommand command) {
+        return Optional.empty();
+    }
 
     enum CallbackOutcome {
         COMPLETED,
@@ -32,6 +38,7 @@ public interface CallbackStatePort {
     record CallbackApplyResult(
             ApplyStatus status,
             UUID paymentId,
+            String paymentReference,
             UUID customerId,
             UUID walletId,
             UUID agentId,
@@ -39,5 +46,7 @@ public interface CallbackStatePort {
             UUID serviceId,
             String billAmount,
             String feeAmount,
-            String totalAmount) {}
+            String totalAmount,
+            String failureCode,
+            String failureReason) {}
 }

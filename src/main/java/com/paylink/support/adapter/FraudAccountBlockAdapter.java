@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Persists support block/unblock decisions in {@code fraud_account_blocks} so fraud checks enforce them. */
-@Component
+@Component("supportFraudAccountBlockAdapter")
 public class FraudAccountBlockAdapter implements AccountBlockPort {
 
     private static final OffsetDateTime SUPPORT_BLOCK_UNTIL =

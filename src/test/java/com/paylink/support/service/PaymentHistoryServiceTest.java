@@ -9,6 +9,10 @@ import com.paylink.audit.api.AuditPort;
 import com.paylink.notifications.domain.NotificationChannel;
 import com.paylink.notifications.persistence.NotificationMessageEntity;
 import com.paylink.notifications.persistence.NotificationMessageRepository;
+import com.paylink.payment.domain.PaymentStatus;
+import com.paylink.payment.port.BillerCallRecorder;
+import com.paylink.payment.port.BillerCallRecorder.BillerCall;
+import com.paylink.payment.port.PaymentTransitionRecorder;
 import com.paylink.reconciliation.domain.ReconciliationOutcome;
 import com.paylink.reconciliation.persistence.ReconciliationFindingRepository;
 import com.paylink.reconciliation.persistence.ReconciliationItemEntity;
@@ -37,6 +41,8 @@ class PaymentHistoryServiceTest {
     @Autowired NotificationMessageRepository notificationMessages;
     @Autowired ReconciliationFindingRepository findings;
     @Autowired AuditPort audit;
+    @Autowired PaymentTransitionRecorder transitions;
+    @Autowired BillerCallRecorder billerCalls;
     @MockBean PaymentSearchPort payments;
     @MockBean LedgerLookupPort ledger;
 
@@ -94,12 +100,33 @@ class PaymentHistoryServiceTest {
                         new BigDecimal("350.00"),
                         "flagged"));
         audit.record(AuditEntry.bySystem("PAYMENT_RECONCILED_FAILED", "PAYMENT", paymentId, "settlement"));
+        transitions.record(
+                paymentId,
+                PaymentStatus.INITIATED,
+                PaymentStatus.FUNDS_HELD,
+                "Funds held",
+                OffsetDateTime.parse("2026-12-14T10:00:01Z"));
+        billerCalls.record(
+                new BillerCall(
+                        paymentId,
+                        reference,
+                        "SUBMIT",
+                        "REFUSED",
+                        "BILLER_REFUSED",
+                        null,
+                        new BigDecimal("350.00"),
+                        120,
+                        OffsetDateTime.parse("2026-12-14T10:00:02Z")));
 
         PaymentHistoryView view = history.byReference(reference);
 
         assertThat(view.payment().reference()).isEqualTo(reference);
         assertThat(view.payment().state()).isEqualTo("FAILED");
         assertThat(view.payment().failureCode()).isEqualTo("BILLER_REFUSED");
+        assertThat(view.transitions()).hasSize(1);
+        assertThat(view.transitions().get(0).toState()).isEqualTo("FUNDS_HELD");
+        assertThat(view.billerCalls()).hasSize(1);
+        assertThat(view.billerCalls().get(0).failureCode()).isEqualTo("BILLER_REFUSED");
         assertThat(view.ledger()).hasSize(1);
         assertThat(view.notifications()).hasSize(1);
         assertThat(view.notifications().get(0).channel()).isEqualTo("SMS");

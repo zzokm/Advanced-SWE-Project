@@ -30,3 +30,7 @@ Thumbs.db
 .github/drafts/
 __pycache__/
 *.py[cod]
+
+# Local session handoff summaries (do not commit)
+docs/session-handoff/
+

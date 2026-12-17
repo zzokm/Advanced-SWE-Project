@@ -187,8 +187,11 @@ public class PaymentBillerAdapter implements BillerGatewayPort, BillInquiryPort 
             case FAILED -> BillerPaymentResult.refused(
                     failureCode == null ? BillerFailureCode.BILLER_REFUSED.name() : failureCode.name(),
                     reason == null ? BillerFailureCode.BILLER_REFUSED.customerMessage() : reason);
-            case ACCEPTED, UNKNOWN -> BillerPaymentResult.timeout(
-                    reason == null ? "Payment is awaiting biller confirmation." : reason);
+            case ACCEPTED, UNKNOWN -> new BillerPaymentResult(
+                    BillerGatewayPort.BillerPaymentStatus.TIMEOUT,
+                    externalReference,
+                    reason == null ? "Payment is awaiting biller confirmation." : reason,
+                    null);
         };
     }
 }
