@@ -13,16 +13,28 @@ type Details = {
   createdAt: string; history: Step[];
 };
 type Message = {
-  id: string; paymentId: string; eventName: string; body: string;
+  id: string; paymentId: string | null; eventName: string; body: string;
   status: string; createdAt: string; readAt: string | null;
 };
 type Inbox = { items: Message[]; unread: number; hasMore: boolean };
-type Refund = { paymentId: string; reference: string; status: "REQUESTED" | "APPROVED" | "REJECTED"; amount: string };
+export type Refund = { paymentId: string; reference: string; refundReference: string; createdAt: string; status: "REQUESTED" | "APPROVED" | "REJECTED"; amount: string };
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
 const refundKey = "paylink-preview-refunds";
-function refunds(): Refund[] {
-  try { return JSON.parse(sessionStorage.getItem(refundKey) ?? "[]") as Refund[]; }
+export function refunds(): Refund[] {
+  try {
+    const items = JSON.parse(sessionStorage.getItem(refundKey) ?? "[]") as Refund[];
+    return items.map(r => ({ ...r, refundReference: r.refundReference || "REF-" + r.paymentId,
+      createdAt: r.createdAt || "2026-01-01T00:00:00Z" }));
+  }
   catch { return []; }
+}
+function readRefundNotices(): string[] {
+  try { return JSON.parse(sessionStorage.getItem("paylink-preview-refund-read") ?? "[]") as string[]; }
+  catch { return []; }
+}
+export function previewUnread() {
+  const read = readRefundNotices();
+  return refunds().filter(r => r.status === "APPROVED" && !read.includes(r.refundReference)).length;
 }
 function saveRefunds(items: Refund[]) { sessionStorage.setItem(refundKey, JSON.stringify(items)); }
 
@@ -62,13 +74,16 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
     const all = refunds();
     const existing = all.find(r => r.paymentId === id);
     if (existing) { setRefund(existing); return; }
-    const next: Refund = { paymentId: id, reference: data.reference, amount: data.totalAmount, status: "REQUESTED" };
+    const next: Refund = { paymentId: id, reference: data.reference, refundReference: "REF-" + crypto.randomUUID(),
+      createdAt: new Date().toISOString(), amount: data.totalAmount, status: "REQUESTED" };
     saveRefunds([...all, next]); setRefund(next);
     toast.success("Preview refund requested.");
   }
   return <div className="workspace-panels">
     <section className="state-card">
-      <div className="section-head"><h2>{data.biller}</h2><span className="type-tag">{data.status.replaceAll("_", " ")}</span></div>
+      <div className="section-head"><h2>{data.biller}</h2>
+        <div className="actions"><span className="muted">Current status</span><strong className="type-tag">{data.status.replaceAll("_", " ")}</strong>
+        <Button className="icon-button" aria-label="Refresh payment status" onClick={() => { toast.info("Refreshing payment status…"); setRevision(n => n + 1); }}><RefreshCw size={16} /></Button></div></div>
       <dl className="detail-grid">
         {[
           ["Reference", data.reference], ["Date", date.format(new Date(data.createdAt))],
@@ -80,8 +95,9 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
     </section>
     <section className="state-card"><h2>Payment history</h2>
       {data.history.length ? <ol className="timeline">{data.history.map((step, i) =>
-        <li key={i}><span>{step.state.replaceAll("_", " ")}</span><small>{date.format(new Date(step.at))}</small></li>)}</ol>
+        <li key={i}><span className="timeline-dot" aria-hidden="true" /><div><strong>{step.state.replaceAll("_", " ")}</strong><small>{date.format(new Date(step.at))}</small></div></li>)}</ol>
         : <p className="muted">No state history is available yet.</p>}
+      {refund?.status === "APPROVED" && <p className="feedback">Preview refund {refund.refundReference} approved for {money(refund.amount)}.</p>}
     </section>
     {data.status === "COMPLETED" && <section className="state-card">
       <h2>Refund request</h2>
@@ -100,6 +116,7 @@ export function CustomerInbox({ preview, onPayment, onUnread }: {
 }) {
   const [data, setData] = useState<Inbox | null>(null);
   const [page, setPage] = useState(0);
+  const [tab, setTab] = useState<"unread" | "read">("unread");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -108,13 +125,13 @@ export function CustomerInbox({ preview, onPayment, onUnread }: {
     let active = true;
     const start = setTimeout(() => {
     setLoading(true); setError("");
-    api<Inbox>("/workspace/inbox?page=" + page, undefined, undefined, preview)
-      .then(value => { if (active) { setData(value); onUnread(value.unread); } })
+    api<Inbox>("/workspace/inbox?page=" + page + "&tab=" + tab, undefined, undefined, preview)
+      .then(value => { if (active) { setData(value); onUnread(value.unread + (preview ? previewUnread() : 0)); } })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : "Please try again."); })
       .finally(() => { if (active) setLoading(false); });
     }, 0);
     return () => { active = false; clearTimeout(start); };
-  }, [page, preview, revision, onUnread]);
+  }, [page, tab, preview, revision, onUnread]);
   async function changeRead(item: Message) {
     if (saving) return;
     setSaving(item.id);
@@ -125,15 +142,44 @@ export function CustomerInbox({ preview, onPayment, onUnread }: {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not update message.", { id: tid }); }
     finally { setSaving(null); }
   }
-  if (loading || error) return <LoadState loading={loading} error={error} retry={() => setRevision(n => n + 1)} />;
+  async function markAll() {
+    if (saving) return;
+    setSaving("all");
+    const tid = toast.loading("Marking all as read…");
+    try {
+      await api("/workspace/inbox/read-all", {}, undefined, preview);
+      toast.success("All notifications marked read.", { id: tid });
+      if (preview) sessionStorage.setItem("paylink-preview-refund-read", JSON.stringify(
+        refunds().filter(r => r.status === "APPROVED").map(r => r.refundReference)));
+      setPage(0); setRevision(n => n + 1);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not update inbox.", { id: tid }); }
+    finally { setSaving(null); }
+  }
+  const localNotices = preview && page === 0 ? refunds().filter(r => r.status === "APPROVED" &&
+    (tab === "read") === readRefundNotices().includes(r.refundReference)) : [];
+  function toggleLocal(ref: string) {
+    const read = readRefundNotices();
+    sessionStorage.setItem("paylink-preview-refund-read", JSON.stringify(
+      read.includes(ref) ? read.filter(x => x !== ref) : [...read, ref]));
+    setRevision(n => n + 1);
+  }
   return <section className="state-card workspace-panels">
-    <div className="section-head"><h2>Messages</h2><span className="type-tag">{data?.unread ?? 0} unread</span></div>
-    {!data?.items.length ? <div className="empty-card" role="status"><Bell size={22} /><div><h3>No notifications yet</h3><p className="muted">Payment updates will appear here.</p></div></div> :
-      <ul className="inbox-list">{data.items.map(item => <li key={item.id}>
+    <div className="section-head"><h2>Messages</h2><Button disabled={!!saving || !(data?.unread || (preview && previewUnread()))} onClick={() => void markAll()}>Mark all as read</Button></div>
+    <div className="actions" aria-label="Notification filters">
+      {(["unread", "read"] as const).map(value => <Button key={value} aria-pressed={tab === value}
+        variant={tab === value ? "primary" : "secondary"} onClick={() => { setTab(value); setPage(0); }}>
+        {value === "unread" ? "New" : "Read"}</Button>)}
+    </div>
+    {loading || error ? <LoadState loading={loading} error={error} retry={() => setRevision(n => n + 1)} /> : !data?.items.length && !localNotices.length ? <div className="empty-card" role="status"><Bell size={22} /><div><h3>{tab === "unread" ? "No new notifications" : "No read notifications"}</h3><p className="muted">Payment updates will appear here.</p></div></div> :
+      <ul className="inbox-list">{localNotices.map(r => <li key={r.refundReference}>
+        <div><strong>Refund approved</strong><p>Refund {r.refundReference} for payment {r.reference} was approved.</p></div>
+        <div className="actions"><Button onClick={() => toggleLocal(r.refundReference)}>{tab === "read" ? "Mark unread" : "Mark read"}</Button>
+        <Button onClick={() => onPayment(r.refundReference)}>View refund</Button></div>
+      </li>)}{(data?.items ?? []).map(item => <li key={item.id}>
         <div><strong>{item.readAt ? "Read" : "Unread"}</strong><p>{item.body}</p><small className="muted">{date.format(new Date(item.createdAt))}</small></div>
         <div className="actions">
           <Button className="subtle-action-button" disabled={!!saving} onClick={() => void changeRead(item)}>{item.readAt ? "Mark unread" : "Mark read"}</Button>
-          <Button className="subtle-action-button" onClick={() => onPayment(item.paymentId)}>View payment <ChevronRight size={15} /></Button>
+          {item.paymentId && <Button className="subtle-action-button" onClick={() => onPayment(item.paymentId!)}>View payment <ChevronRight size={15} /></Button>}
         </div>
       </li>)}</ul>}
     <div className="pagination"><span>Page {page + 1}</span><div className="actions">
@@ -144,7 +190,7 @@ export function CustomerInbox({ preview, onPayment, onUnread }: {
 }
 
 /** Synthetic support workflow. No live approval or wallet mutation is available here. */
-export function RefundSupportPreview() {
+export function RefundSupportPreview({ preview = true }: { preview?: boolean }) {
   const [items, setItems] = useState<Refund[]>([]);
   useEffect(() => {
     const start = setTimeout(() => setItems(refunds()), 0);
@@ -154,16 +200,32 @@ export function RefundSupportPreview() {
     const next = refunds().map(r => r.paymentId === id && r.status === "REQUESTED" ? { ...r, status } : r);
     saveRefunds(next); setItems(next); toast.success("Preview decision recorded locally.");
   }
+  if (!preview) return <section className="state-card workspace-panels">
+    <h2>Refunds</h2><p className="muted">Live support review is unavailable until the refund backend is ready.</p>
+  </section>;
   return <section className="state-card workspace-panels">
-    <h2>Refund support preview</h2>
+    <h2>Refunds</h2>
     <p className="muted">Synthetic session data only. Live review and approval require the refund backend.</p>
     {!items.length && <p role="status">Request a preview refund from a completed payment to see it here.</p>}
     {items.map(item => <div className="inbox-row" key={item.paymentId}>
-      <strong>{item.reference}</strong><span>{money(item.amount)} · {item.status}</span>
+      <strong>{item.refundReference}</strong><span>{money(item.amount)} · {item.status}</span>
       {item.status === "REQUESTED" && <div className="actions">
         <Button onClick={() => decide(item.paymentId, "APPROVED")}><CheckCircle2 size={16} /> Preview approve</Button>
         <Button onClick={() => decide(item.paymentId, "REJECTED")}>Preview reject</Button>
       </div>}
     </div>)}
+  </section>;
+}
+
+export function PreviewRefundDetails({ refund }: { refund: Refund }) {
+  return <section className="state-card workspace-panels">
+    <h2>Refund details</h2>
+    <dl className="detail-grid">
+      {[["Refund reference", refund.refundReference], ["Original payment", refund.reference],
+        ["Amount", money(refund.amount)], ["Status", refund.status],
+        ["Date", date.format(new Date(refund.createdAt))]].map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+    <p className="muted">Synthetic preview transaction.</p>
   </section>;
 }

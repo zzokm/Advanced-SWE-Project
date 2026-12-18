@@ -44,7 +44,7 @@ class CustomerWorkspaceIntegrationTest {
                 .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"read\":true}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.readAt").isNotEmpty());
-        mvc.perform(get("/api/v1/workspace/inbox").header("Authorization", "Bearer " + token))
+        mvc.perform(get("/api/v1/workspace/inbox").param("tab", "read").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.unread").value(0));
         mvc.perform(post("/api/v1/workspace/inbox/{id}/read", message.getId())
@@ -52,5 +52,9 @@ class CustomerWorkspaceIntegrationTest {
                 .content("{\"read\":false}")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/workspace/inbox").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.unread").value(1));
+        mvc.perform(post("/api/v1/workspace/inbox/read-all").header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.updated").value(0));
+        mvc.perform(post("/api/v1/workspace/inbox/read-all").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.updated").value(1));
     }
 }

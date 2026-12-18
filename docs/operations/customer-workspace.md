@@ -21,3 +21,5 @@ Completed payments offer a synthetic refund request in preview mode. Requests ar
 ## Verification
 
 Run `mvn test` from the repository root. From `frontend/`, run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run test:e2e`. CI additionally runs the Compose and browser suites. Migration V404 adds workspace sessions and notification read timestamps. Preview data is reseeded independently of live customer records.
+
+The inbox accepts `tab=unread` (default) or `tab=read`. POST `/api/v1/workspace/inbox/read-all` marks all current customer messages read. Preview refund transactions and notices are stored in browser session storage and do not move money. Migration V405 permits wallet notifications without a bill payment link.

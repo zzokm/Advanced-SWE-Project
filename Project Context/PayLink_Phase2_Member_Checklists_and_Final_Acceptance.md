@@ -181,3 +181,9 @@ The delivery is acceptable only when every mandatory checkbox above has evidence
 ### Deployment incident follow-up
 
 Preview reseeding cleanup and accounting isolation are merged in [PR #52](https://github.com/zzokm/Advanced-SWE-Project/pull/52). Dokploy deploys main; authenticated homepage, biller catalog and preview account returned HTTP 200. Regression and stack checks passed on the PR. See the [deployment runbook](../docs/operations/dokploy-deployment.md).
+
+## Customer workspace follow-up (local branch)
+
+Main includes [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54); [main CI](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50200859325) passed. The current local branch adds New/Read inbox tabs, customer-scoped mark-all, payment status refresh and a revised timeline. Preview refunds have separate references, activity entries and notices, with seeded payment histories and top-up notices. These changes await review and merge.
+
+Live refund execution remains open under J-REF-01, R-REF-01 and UY-REF-01. The preview uses browser session storage and does not credit the ledger. Live top-up/refund event production and delivery still require backend integration.

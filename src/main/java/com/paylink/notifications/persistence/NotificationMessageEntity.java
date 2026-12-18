@@ -35,7 +35,7 @@ public class NotificationMessageEntity {
     @Column(name = "event_name", nullable = false, length = 100, updatable = false)
     private String eventName;
 
-    @Column(name = "payment_id", nullable = false, updatable = false)
+    @Column(name = "payment_id", updatable = false)
     private UUID paymentId;
 
     @Column(name = "customer_id", nullable = false, updatable = false)

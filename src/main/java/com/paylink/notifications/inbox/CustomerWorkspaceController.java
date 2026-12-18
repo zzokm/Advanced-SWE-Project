@@ -59,14 +59,29 @@ public class CustomerWorkspaceController {
     @GetMapping("/inbox")
     @Transactional(readOnly = true)
     public Inbox inbox(@RequestHeader(value = "Authorization", required = false) String authorization,
-            @RequestParam(defaultValue = "0") int page) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "unread") String tab) {
         UUID customer = sessions.customer(authorization);
         if (page < 0 || page > 10000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var result = messages.findByCustomerIdAndChannelOrderByCreatedAtDesc(
-                customer, NotificationChannel.PUSH, PageRequest.of(page, 20));
+        var paging = PageRequest.of(page, 20);
+        var result = switch (tab) {
+            case "unread" -> messages.findByCustomerIdAndChannelAndReadAtIsNullOrderByCreatedAtDesc(customer, NotificationChannel.PUSH, paging);
+            case "read" -> messages.findByCustomerIdAndChannelAndReadAtIsNotNullOrderByCreatedAtDesc(customer, NotificationChannel.PUSH, paging);
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        };
         return new Inbox(result.getContent().stream().map(CustomerWorkspaceController::item).toList(),
                 messages.countByCustomerIdAndChannelAndReadAtIsNull(customer, NotificationChannel.PUSH),
                 result.hasNext());
+    }
+
+    public record ReadAllResult(int updated) {}
+
+    @Operation(summary = "Mark all customer notifications read")
+    @PostMapping("/inbox/read-all")
+    @Transactional
+    public ReadAllResult readAll(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        UUID customer = sessions.customer(authorization);
+        return new ReadAllResult(messages.markAllRead(customer, NotificationChannel.PUSH, Instant.now()));
     }
 
     @Operation(summary = "Set a customer notification read state")

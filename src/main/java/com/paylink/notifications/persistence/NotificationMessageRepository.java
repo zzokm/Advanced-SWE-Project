@@ -16,6 +16,18 @@ public interface NotificationMessageRepository
     org.springframework.data.domain.Page<NotificationMessageEntity> findByCustomerIdAndChannelOrderByCreatedAtDesc(
             UUID customerId, NotificationChannel channel, org.springframework.data.domain.Pageable pageable);
 
+    org.springframework.data.domain.Page<NotificationMessageEntity> findByCustomerIdAndChannelAndReadAtIsNullOrderByCreatedAtDesc(
+            UUID customerId, NotificationChannel channel, org.springframework.data.domain.Pageable pageable);
+
+    org.springframework.data.domain.Page<NotificationMessageEntity> findByCustomerIdAndChannelAndReadAtIsNotNullOrderByCreatedAtDesc(
+            UUID customerId, NotificationChannel channel, org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update NotificationMessageEntity m set m.readAt = :at where m.customerId = :customer and m.channel = :channel and m.readAt is null")
+    int markAllRead(@org.springframework.data.repository.query.Param("customer") UUID customer,
+            @org.springframework.data.repository.query.Param("channel") NotificationChannel channel,
+            @org.springframework.data.repository.query.Param("at") java.time.Instant at);
+
     long countByCustomerIdAndChannelAndReadAtIsNull(UUID customerId, NotificationChannel channel);
 
     java.util.Optional<NotificationMessageEntity> findByIdAndCustomerIdAndChannel(
