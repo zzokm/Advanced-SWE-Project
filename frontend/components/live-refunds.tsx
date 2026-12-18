@@ -30,7 +30,7 @@ export function LiveRefundPanel({ paymentId, preview = false }: { paymentId: str
   async function submit() {
     if (busy || !reason.trim()) return;
     setBusy(true);
-    const id = toast.loading("Requesting refund…");
+    const id = toast.loading("Requesting refundâ€¦");
     try {
       const result = await api<RefundView>("/workspace/refunds/" + paymentId, { reason: reason.trim() }, undefined, preview);
       setRefund(result); toast.success("Refund requested.", { id });
@@ -42,15 +42,15 @@ export function LiveRefundPanel({ paymentId, preview = false }: { paymentId: str
   return <section className="state-card workspace-panels">
     <div className="section-head"><h2>Refund request</h2>
       <Button aria-label="Refresh refund status" onClick={() => setRevision(n => n + 1)}><RefreshLabel /></Button></div>
-    {loading ? <p role="status">Loading refund status…</p> : error ? <p role="alert">{error} <Button onClick={() => setRevision(n => n + 1)}>Retry</Button></p>
-      : refund ? <><strong>{refund.status}</strong><p>{refund.reference} · {money(refund.amount)}</p>
+    {loading ? <p role="status">Loading refund statusâ€¦</p> : error ? <p role="alert">{error} <Button onClick={() => setRevision(n => n + 1)}>Retry</Button></p>
+      : refund ? <><strong>{refund.status}</strong><p>{refund.reference} Â· {money(refund.amount)}</p>
         <p>{refund.decisionReason ?? refund.reason}</p>
         {refund.status === "APPROVED" && <p className="feedback">Refund credited to your wallet as a separate transaction.</p>}
         {refund.decidedAt && <p className="muted">Decision recorded {new Date(refund.decidedAt).toLocaleString()}.</p>}</>
       : <form className="workspace-panels" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <label htmlFor="refund-reason">Reason for full refund</label>
         <Input id="refund-reason" value={reason} maxLength={500} required onChange={e => setReason(e.target.value)} />
-        <Button type="submit" disabled={busy || !reason.trim()}>{busy ? "Requesting…" : "Request refund"}</Button>
+        <Button type="submit" disabled={busy || !reason.trim()}>{busy ? "Requestingâ€¦" : "Request refund"}</Button>
       </form>}
   </section>;
 }
@@ -87,7 +87,7 @@ export function LiveRefundSupport({ preview = false }: { preview?: boolean }) {
   async function decide(id: string, action: "approve" | "reject") {
     if ((!access && !preview) || !reason.trim() || busy) return;
     setBusy(true);
-    const tid = toast.loading("Recording decision…");
+    const tid = toast.loading("Recording decisionâ€¦");
     try {
       if (preview) {
         const updated = await api<RefundView>("/workspace/preview-refunds/" + id + "/" + action, { reason: reason.trim() }, undefined, true);
@@ -112,7 +112,7 @@ export function LiveRefundSupport({ preview = false }: { preview?: boolean }) {
       {error && <p role="alert">{error}</p>}
       {!error && !items.length && <p role="status">No pending refunds on this page.</p>}
       <label htmlFor="decision-reason">Decision reason</label><Input id="decision-reason" value={reason} maxLength={500} onChange={e => setReason(e.target.value)} />
-      {items.map(r => <div className="inbox-row" key={r.id}><div><strong>{r.reference}</strong><p>Payment {r.paymentReference} · {money(r.amount)}</p><p>{r.reason} � {r.status}</p></div>
+      {items.map(r => <div className="inbox-row" key={r.id}><div><strong>{r.reference}</strong><p>Payment {r.paymentReference} Â· {money(r.amount)}</p><p>{r.reason} · {r.status}</p></div>
         {r.status === "REQUESTED" && <div className="actions"><Button disabled={busy || !reason.trim()} onClick={() => void decide(r.id, "approve")}>Approve</Button>
         <Button disabled={busy || !reason.trim()} onClick={() => void decide(r.id, "reject")}>Reject</Button></div>}</div>)}
       <div className="actions"><Button disabled={!page} onClick={() => setPage(n => n - 1)}>Previous</Button>
@@ -135,7 +135,7 @@ export function LiveRefundDetails({ paymentId, onOriginal, preview = false }: { 
   }, [paymentId, revision, preview]);
   return <section className="state-card workspace-panels">
     <div className="section-head"><h2>Refund details</h2><Button onClick={() => setRevision(n => n + 1)}>Refresh</Button></div>
-    {error ? <p role="alert">{error}</p> : !refund ? <p role="status">Loading refund…</p> : <>
+    {error ? <p role="alert">{error}</p> : !refund ? <p role="status">Loading refundâ€¦</p> : <>
       <strong>{refund.status}</strong>
       <dl className="detail-grid">
         <div><dt>Refund reference</dt><dd>{refund.reference}</dd></div>
