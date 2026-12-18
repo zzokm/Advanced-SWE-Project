@@ -2,6 +2,8 @@ package com.paylink.accounts.service;
 
 import com.paylink.accounts.api.Balances;
 import com.paylink.accounts.api.HoldResult;
+import com.paylink.accounts.api.RefundOperations;
+import com.paylink.accounts.api.RefundResult;
 import com.paylink.accounts.api.WalletOperations;
 import com.paylink.accounts.domain.Bucket;
 import com.paylink.accounts.domain.Direction;
@@ -24,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Wallet operations. Every change is written as ledger lines, never as an edited balance. */
 @Service
-public class WalletService implements WalletOperations {
+public class WalletService implements WalletOperations, RefundOperations {
 
     private static final Set<EntryType> CREDIT_TYPES =
             Set.of(EntryType.TOP_UP, EntryType.REFUND, EntryType.COMMISSION_CREDIT, EntryType.FEE_INCOME);
@@ -179,6 +181,42 @@ public class WalletService implements WalletOperations {
     private BigDecimal sum(UUID walletId, Bucket bucket) {
         BigDecimal total = ledger.sumBucket(walletId, bucket);
         return total == null ? BigDecimal.ZERO.setScale(2) : total;
+    }
+
+    @Override
+    @Transactional
+    public RefundResult refundCompletedPayment(UUID paymentId, UUID refundId) {
+        UUID paymentRef = requirePaymentId(paymentId);
+        String reference = requireReference(refundId == null ? null : refundId.toString());
+        HoldEntity hold = findHoldForUpdate(paymentRef);
+        UUID walletId = hold.getWalletId();
+        lockWallet(walletId);
+        hold = findHoldForUpdate(paymentRef);
+        if (ledger.existsByWalletIdAndCorrelationIdAndEntryType(
+                walletId, reference, EntryType.REFUND)) {
+            return RefundResult.ALREADY_REFUNDED;
+        }
+        if (!HoldEntity.CAPTURED.equals(hold.getStatus())) {
+            throw new IllegalStateException(
+                    "Only a charged payment can be refunded, but the hold is " + hold.getStatus());
+        }
+        boolean alreadyRefunded =
+                ledger.findByPaymentIdOrderByCreatedAtAsc(paymentRef).stream()
+                        .anyMatch(entry -> entry.getEntryType() == EntryType.REFUND);
+        if (alreadyRefunded) {
+            throw new IllegalStateException("Payment " + paymentRef + " has already been refunded");
+        }
+        ledger.save(
+                line(walletId, paymentRef, hold.getId(), EntryType.REFUND, Direction.CREDIT,
+                        Bucket.AVAILABLE, hold.getAmount(), "Refund of completed payment",
+                        reference));
+        recordAudit(
+                "WALLET_REFUND_CREDITED",
+                walletId,
+                "Refund of completed payment",
+                "{\"paymentId\":\"" + paymentRef + "\",\"refundId\":\"" + reference
+                        + "\",\"amount\":\"" + hold.getAmount() + "\"}");
+        return RefundResult.REFUNDED;
     }
 
     private void lockWallet(UUID walletId) {
