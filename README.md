@@ -86,7 +86,7 @@ The mock contracts and settlement CSV are documented in [`docs/biller-contract-p
 | Architecture (B1) | `docs/design/architecture/B1-architecture.md` |
 | Diagrams (PlantUML sources) | `docs/design/plantuml/` |
 | Prompt log | `docs/prompt-log.md` |
-| Phase 2 report draft | `docs/report/phase-2-report.md` |
+| Phase 2 final report | [`docs/report/phase-2-final-report.md`](docs/report/phase-2-final-report.md) / [PDF](docs/report/phase-2-final-report.pdf) |
 | Project brief and task distribution | `Project Context/` |
 
 ## Tech Stack
