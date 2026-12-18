@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
+/** Read-only query service that returns chronological notification history for a payment (FR-20). */
 @Service
 public class NotificationHistoryService implements NotificationHistoryPort {
 

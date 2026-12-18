@@ -98,4 +98,15 @@ class NotificationTemplatesTest {
         assertThatThrownBy(() -> templates.render("no-such-template", VALUES))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("Null placeholder values are replaced with empty strings instead of throwing")
+    void nullPlaceholderValueIsHandledSafely() {
+        Map<String, String> withNull = new java.util.HashMap<>(VALUES);
+        withNull.put("biller", null);
+
+        String rendered = templates.render("payment-completed-sms", withNull);
+
+        assertThat(rendered).contains("PAY-1").doesNotContain("{biller}");
+    }
 }

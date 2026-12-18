@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
+/** Read-only query service that returns chronological audit history for an entity (FR-25). */
 @Service
 public class AuditHistoryService implements AuditHistoryPort {
 
