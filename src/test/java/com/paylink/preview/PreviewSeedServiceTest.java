@@ -6,6 +6,7 @@ import com.paylink.accounts.api.Balances;
 import com.paylink.accounts.api.TransactionView;
 import com.paylink.accounts.service.WalletHistoryService;
 import com.paylink.accounts.service.WalletService;
+import com.paylink.payment.fees.AccountingRecoveryJob;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,7 @@ class PreviewSeedServiceTest {
     @Autowired private WalletService walletService;
     @Autowired private WalletHistoryService historyService;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AccountingRecoveryJob accountingRecovery;
 
     @Test
     void reseedsPreviewWalletWithTraceableBalancesAndStaysIsolated() {
@@ -86,6 +88,14 @@ class PreviewSeedServiceTest {
 
             List<TransactionView> page1 = historyService.history(account.walletId(), 0, 50);
             assertThat(page1).hasSize(24);
+
+            // Synthetic preview payments must never produce live fee accounting.
+            accountingRecovery.recover();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ledger_entries l JOIN payments p "
+                            + "ON l.correlation_id = CAST(p.id AS VARCHAR) "
+                            + "WHERE p.wallet_id = ? AND l.entry_type = 'FEE_INCOME'",
+                    Integer.class, account.walletId())).isZero();
 
             // Mutate preview wallet with a top-up, then verify reseed restores exact baseline
             walletService.credit(
