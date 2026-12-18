@@ -31,6 +31,8 @@ class BillerAdminControllerTest {
                 .thenReturn(new BillerAdminView(id, "AQUACO", "AquaCo", "SOAP_XML", true));
 
         mvc.perform(post("/api/v1/admin/billers")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
                         .header("X-Admin-Id", "admin-1")
                         .header("X-Reason", "New partner")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -56,14 +58,16 @@ class BillerAdminControllerTest {
                                 serviceId, billerId, "Water bill", "WATER", "5.00", "500.00", true));
 
         mvc.perform(post("/api/v1/admin/billers/{billerId}/enable", billerId)
-                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
                         .header("X-Reason", "Restore partner"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(billerId.toString()))
                 .andExpect(jsonPath("$.active").value(true));
 
         mvc.perform(post("/api/v1/admin/services/{serviceId}/enable", serviceId)
-                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
                         .header("X-Reason", "Restore service"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(serviceId.toString()))
@@ -73,7 +77,8 @@ class BillerAdminControllerTest {
     @Test
     void rejectsMalformedBillerRequest() throws Exception {
         mvc.perform(post("/api/v1/admin/billers")
-                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
                         .header("X-Reason", "New partner")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -94,14 +99,16 @@ class BillerAdminControllerTest {
                                 serviceId, billerId, "Water bill", "WATER", "5.00", "5000.00", true));
 
         mvc.perform(post("/api/v1/admin/billers/{billerId}/enable", billerId)
-                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
                         .header("X-Reason", "Re-enable partner"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(billerId.toString()))
                 .andExpect(jsonPath("$.active").value(true));
 
         mvc.perform(post("/api/v1/admin/services/{serviceId}/enable", serviceId)
-                        .header("X-Admin-Id", "admin-1")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
                         .header("X-Reason", "Re-enable service"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(serviceId.toString()))
@@ -109,5 +116,44 @@ class BillerAdminControllerTest {
 
         verify(administration).enableBiller(billerId, "admin-1", "Re-enable partner");
         verify(administration).enableService(serviceId, "admin-1", "Re-enable service");
+    }
+
+    @Test
+    void missingActorHeadersReturns401() throws Exception {
+        mvc.perform(post("/api/v1/admin/billers")
+                        .header("X-Admin-Id", "spoofed-admin")
+                        .header("X-Reason", "Unauthorized attempt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"AQUACO","name":"AquaCo","protocol":"SOAP_XML"}
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void nonAdminRoleReturns403() throws Exception {
+        mvc.perform(post("/api/v1/admin/billers")
+                        .header("X-Actor-Id", "support-1")
+                        .header("X-Actor-Role", "SUPPORT")
+                        .header("X-Reason", "Not admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"AQUACO","name":"AquaCo","protocol":"SOAP_XML"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void conflictingAdminIdAndActorIdReturns400() throws Exception {
+        mvc.perform(post("/api/v1/admin/billers")
+                        .header("X-Actor-Id", "admin-1")
+                        .header("X-Actor-Role", "ADMIN")
+                        .header("X-Admin-Id", "spoofed-admin")
+                        .header("X-Reason", "Conflicting identity")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"AQUACO","name":"AquaCo","protocol":"SOAP_XML"}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 }

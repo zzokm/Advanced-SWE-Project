@@ -59,6 +59,8 @@ class BillerAdministrationServiceIntegrationTest {
         var billerResponse =
                 mvc.perform(
                                 post("/api/v1/admin/billers")
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Onboard water services")
                                         .contentType(MediaType.APPLICATION_JSON)
@@ -96,6 +98,8 @@ class BillerAdministrationServiceIntegrationTest {
         var serviceResponse =
                 mvc.perform(
                                 post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Add water service")
                                         .contentType(MediaType.APPLICATION_JSON)
@@ -124,6 +128,8 @@ class BillerAdministrationServiceIntegrationTest {
         var updatedResponse =
                 mvc.perform(
                                 put("/api/v1/admin/services/{serviceId}", service.id())
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Adjust service minimum")
                                         .contentType(MediaType.APPLICATION_JSON)
@@ -183,6 +189,8 @@ class BillerAdministrationServiceIntegrationTest {
         var billerResponse =
                 mvc.perform(
                                 post("/api/v1/admin/billers")
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Create for test")
                                         .contentType(MediaType.APPLICATION_JSON)
@@ -241,7 +249,7 @@ class BillerAdministrationServiceIntegrationTest {
         mvc.perform(
                         delete("/api/v1/admin/billers/{billerId}", biller.id())
                                 .header("X-Reason", "No actor"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -249,6 +257,8 @@ class BillerAdministrationServiceIntegrationTest {
         var billerResponse =
                 mvc.perform(
                                 post("/api/v1/admin/billers")
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Create for test")
                                         .contentType(MediaType.APPLICATION_JSON)
@@ -295,6 +305,8 @@ class BillerAdministrationServiceIntegrationTest {
         var billerResponse =
                 mvc.perform(
                                 post("/api/v1/admin/billers")
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Create for validation tests")
                                         .contentType(MediaType.APPLICATION_JSON)
@@ -326,6 +338,8 @@ class BillerAdministrationServiceIntegrationTest {
         var firstServiceResponse =
                 mvc.perform(
                                 post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                        .header("X-Actor-Id", "support-7")
+                                        .header("X-Actor-Role", "ADMIN")
                                         .header("X-Admin-Id", "support-7")
                                         .header("X-Reason", "Add electricity service")
                                         .contentType(MediaType.APPLICATION_JSON)
