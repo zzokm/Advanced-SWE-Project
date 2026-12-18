@@ -60,6 +60,7 @@ class TopUpNetCallbackIntegrationTest {
     @Autowired Clock clock;
 
     @MockBean WalletOperations wallet;
+    @MockBean com.paylink.accounts.api.RefundOperations refundOperations;
     @MockBean EventPublisher events;
 
     @Test

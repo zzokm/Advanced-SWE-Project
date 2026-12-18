@@ -110,6 +110,7 @@ class PaymentEventsAuditIntegrationTest {
     }
 
     @MockBean WalletOperations wallet;
+    @MockBean com.paylink.accounts.api.RefundOperations refundOperations;
     @MockBean FraudCheckPort fraud;
     @MockBean FeeCalculationPort fees;
     @MockBean BillerGatewayPort billerGateway;

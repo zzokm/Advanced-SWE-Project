@@ -1,9 +1,13 @@
 const id = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 export function allowedRoute(method: string, path: string[]) {
   const [group, key, operation] = path;
+  if (group === "support" && key === "refunds")
+    return (method === "GET" && path.length === 2) ||
+      (method === "POST" && path.length === 4 && id.test(operation) && ["approve", "reject"].includes(path[3]));
   if (method === "GET") {
     if (group === "workspace")
-      return (path.length === 2 && key === "inbox") ||
+      return (key === "refunds" && (path.length === 2 || (path.length === 3 && id.test(operation)))) ||
+        (path.length === 2 && key === "inbox") ||
         (path.length === 3 && key === "payments" && id.test(operation));
     if (group === "billers") return path.length === 1;
     if (group === "preview") return path.length === 2 && key === "account";
@@ -18,7 +22,8 @@ export function allowedRoute(method: string, path: string[]) {
   }
   if (method !== "POST") return false;
   if (group === "workspace")
-    return (path.length === 3 && key === "inbox" && operation === "read-all") ||
+    return (path.length === 3 && key === "refunds" && id.test(operation)) ||
+      (path.length === 3 && key === "inbox" && operation === "read-all") ||
       path.length === 4 && key === "inbox" && id.test(operation) && path[3] === "read";
   if (group === "preview") return path.length === 2 && key === "reset";
   if (group === "customers")

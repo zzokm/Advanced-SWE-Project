@@ -12,12 +12,43 @@ const detail = {
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 
-it("keeps live refunds disabled and shows the payment breakdown", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => response(detail));
+it("requests a live refund and displays the persisted reference", async () => {
+  let requested = false;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).includes("/workspace/refunds/")) {
+      const refund = { id: "refund-1", paymentId: "payment-1", reference: "REF-1",
+        amount: "352.50", status: "REQUESTED", reason: "Duplicate", createdAt: detail.createdAt };
+      if (init?.method === "POST") { requested = true; return response(refund); }
+      return response({ refund: requested ? refund : null });
+    }
+    return response(detail);
+  });
+  const user = userEvent.setup();
   render(<PaymentDetails id="payment-1" preview={false} />);
   expect(await screen.findByText("PAY-1")).toBeTruthy();
-  expect(screen.getByText("ElectroCo")).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Request refund" }) as HTMLButtonElement).disabled).toBe(true);
+  await user.type(await screen.findByLabelText("Reason for full refund"), "Duplicate");
+  await user.click(screen.getByRole("button", { name: "Request refund" }));
+  expect(await screen.findByText("REQUESTED")).toBeTruthy();
+  expect(screen.getByText(/REF-1/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
+});
+
+it("opens the live support queue and records an approval", async () => {
+  let approved = false;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    if (String(url).includes("/approve")) { approved = true; return response({ status: "APPROVED" }); }
+    return response({ items: approved ? [] : [{ id: "refund-1", paymentId: "payment-1",
+      reference: "REF-1", amount: "352.50", reason: "Duplicate", status: "REQUESTED" }], hasMore: false });
+  });
+  const user = userEvent.setup();
+  render(<RefundSupportPreview preview={false} />);
+  await user.type(screen.getByLabelText("Support actor ID"), "agent");
+  await user.type(screen.getByLabelText("Support token"), "test-token");
+  await user.click(screen.getByRole("button", { name: "Open support queue" }));
+  expect(await screen.findByText("REF-1")).toBeTruthy();
+  await user.type(screen.getByLabelText("Decision reason"), "Verified");
+  await user.click(screen.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(approved).toBe(true));
 });
 
 it("prevents duplicate preview refunds and supports a synthetic decision", async () => {

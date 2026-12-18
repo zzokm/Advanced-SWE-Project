@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { allowedRoute } from "../../../../lib/routes";
@@ -17,6 +18,18 @@ async function forward(request: Request, { params }: Context) {
   for (const name of ["content-type", "idempotency-key"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
+  }
+  if (path[0] === "support") {
+    const expected = process.env.PAYLINK_SUPPORT_TOKEN;
+    const supplied = request.headers.get("x-support-token") ?? "";
+    const actor = request.headers.get("x-actor-id") ?? "";
+    const a = Buffer.from(supplied), b = Buffer.from(expected ?? "");
+    if (!expected || a.length !== b.length || !timingSafeEqual(a, b) || !actor.trim() || actor.length > 100)
+      return Response.json({ message: "Support access is required." }, { status: 403 });
+    if (request.method === "POST" && request.headers.get("sec-fetch-site") === "cross-site")
+      return Response.json({ message: "Cross-site request rejected." }, { status: 403 });
+    headers.set("X-Actor-Id", actor);
+    headers.set("X-Actor-Role", "SUPPORT");
   }
   if (path[0] === "workspace") {
     if (request.method === "POST" && request.headers.get("sec-fetch-site") === "cross-site")

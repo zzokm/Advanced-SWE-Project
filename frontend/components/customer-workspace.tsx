@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertCircle, Bell, CheckCircle2, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { api, money } from "../lib/api";
 import { Button } from "./ui";
+import { LiveRefundPanel, LiveRefundSupport } from "./live-refunds";
 
 type Step = { state: string; at: string };
 type Details = {
@@ -99,7 +100,8 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
         : <p className="muted">No state history is available yet.</p>}
       {refund?.status === "APPROVED" && <p className="feedback">Preview refund {refund.refundReference} approved for {money(refund.amount)}.</p>}
     </section>
-    {data.status === "COMPLETED" && <section className="state-card">
+    {data.status === "COMPLETED" && !preview && <LiveRefundPanel paymentId={id} />}
+    {data.status === "COMPLETED" && preview && <section className="state-card">
       <h2>Refund request</h2>
       <p className="muted">{refund ? "Preview status: " + refund.status :
         preview ? "Preview only. No money moves when you request a sample refund." :
@@ -112,7 +114,7 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
 }
 
 export function CustomerInbox({ preview, onPayment, onUnread }: {
-  preview: boolean; onPayment: (id: string) => void; onUnread: (count: number) => void;
+  preview: boolean; onPayment: (id: string, refund?: boolean) => void; onUnread: (count: number) => void;
 }) {
   const [data, setData] = useState<Inbox | null>(null);
   const [page, setPage] = useState(0);
@@ -179,7 +181,7 @@ export function CustomerInbox({ preview, onPayment, onUnread }: {
         <div><strong>{item.readAt ? "Read" : "Unread"}</strong><p>{item.body}</p><small className="muted">{date.format(new Date(item.createdAt))}</small></div>
         <div className="actions">
           <Button className="subtle-action-button" disabled={!!saving} onClick={() => void changeRead(item)}>{item.readAt ? "Mark unread" : "Mark read"}</Button>
-          {item.paymentId && <Button className="subtle-action-button" onClick={() => onPayment(item.paymentId!)}>View payment <ChevronRight size={15} /></Button>}
+          {item.paymentId && <Button className="subtle-action-button" onClick={() => onPayment(item.paymentId!, item.eventName?.startsWith("refund.") ?? false)}>{item.eventName?.startsWith("refund.") ? "View refund" : "View payment"} <ChevronRight size={15} /></Button>}
         </div>
       </li>)}</ul>}
     <div className="pagination"><span>Page {page + 1}</span><div className="actions">
@@ -200,12 +202,10 @@ export function RefundSupportPreview({ preview = true }: { preview?: boolean }) 
     const next = refunds().map(r => r.paymentId === id && r.status === "REQUESTED" ? { ...r, status } : r);
     saveRefunds(next); setItems(next); toast.success("Preview decision recorded locally.");
   }
-  if (!preview) return <section className="state-card workspace-panels">
-    <h2>Refunds</h2><p className="muted">Live support review is unavailable until the refund backend is ready.</p>
-  </section>;
+  if (!preview) return <LiveRefundSupport />;
   return <section className="state-card workspace-panels">
     <h2>Refunds</h2>
-    <p className="muted">Synthetic session data only. Live review and approval require the refund backend.</p>
+    <p className="muted">Synthetic session data only. Decisions here do not move money.</p>
     {!items.length && <p role="status">Request a preview refund from a completed payment to see it here.</p>}
     {items.map(item => <div className="inbox-row" key={item.paymentId}>
       <strong>{item.refundReference}</strong><span>{money(item.amount)} · {item.status}</span>
