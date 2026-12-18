@@ -53,6 +53,7 @@ import {
   type Transaction,
 } from "../lib/api";
 import { Button, Input, Label, Overlay } from "./ui";
+import { LiveRefundDetails } from "./live-refunds";
 import { CustomerInbox, PaymentDetails, RefundSupportPreview, PreviewRefundDetails, refunds, previewUnread } from "./customer-workspace";
 
 type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Refunds";
@@ -227,7 +228,7 @@ function ActivityList({
   onPayment,
 }: {
   rows: Transaction[];
-  onPayment: (id: string) => void;
+  onPayment: (id: string, refund?: boolean) => void;
   onPayBill?: () => void;
   onTopUp?: () => void;
   filtered?: boolean;
@@ -280,7 +281,7 @@ function ActivityList({
           const Icon = credit ? ArrowDownLeft : ArrowUpRight;
           return (
             <tr key={row.id} className={row.paymentId ? "payment-row" : undefined}
-              onClick={row.paymentId ? () => onPayment(row.paymentId!) : undefined}>
+              onClick={row.paymentId ? () => onPayment(row.paymentId!, row.type === "REFUND") : undefined}>
               <td>
                 <div className="entry">
                   <span className={credit ? "glyph credit" : "glyph"}>
@@ -288,7 +289,7 @@ function ActivityList({
                   </span>
                   <div>
                     {row.paymentId ? (
-                      <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onPayment(row.paymentId!); }}>
+                      <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onPayment(row.paymentId!, row.type === "REFUND"); }}>
                         {row.reason || "View payment"}
                       </button>
                     ) : (
@@ -464,6 +465,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     [page, setPage] = useState<Page>("Wallet"),
     [navHistory, setNavHistory] = useState<Page[]>([]);
   const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const [selectedLiveRefund, setSelectedLiveRefund] = useState(false);
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(initialCollapsed),
     [drawer, setDrawer] = useState(false),
@@ -634,7 +636,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     pane.current?.scrollTo?.({ top: 0 });
   }
 
-  function openPayment(id: string) {
+  function openPayment(id: string, refund = false) {
+    setSelectedLiveRefund(refund && !preview);
     setSelectedPayment(id);
     navigate("Payment details");
   }
@@ -1205,7 +1208,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       ? "Review movements in your wallet."
                       : page === "Notifications" ? "Review payment updates and manage read status."
                         : page === "Payment details" ? "Review the payment breakdown and status history."
-                        : page === "Refunds" ? "Explore the support workflow with synthetic data."
+                        : page === "Refunds" ? "Review refund requests and decisions."
                         : "Request a wallet verification upgrade."}
               </p>
             </div>
@@ -1465,7 +1468,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                 )}
 
                 {page === "Payment details" && selectedRefund && <PreviewRefundDetails refund={selectedRefund} />}
-                {page === "Payment details" && selectedPayment && !selectedRefund &&
+                {page === "Payment details" && selectedPayment && selectedLiveRefund && <LiveRefundDetails paymentId={selectedPayment} onOriginal={() => openPayment(selectedPayment)} />}
+                {page === "Payment details" && selectedPayment && !selectedRefund && !selectedLiveRefund &&
                   <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} />}
                 {page === "Notifications" &&
                   <CustomerInbox preview={preview} onPayment={openPayment} onUnread={setUnread} />}

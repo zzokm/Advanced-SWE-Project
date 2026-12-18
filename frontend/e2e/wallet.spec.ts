@@ -467,6 +467,7 @@ test("activity details and customer inbox support read state and payment navigat
   const paymentId = "00000000-0000-4000-8000-000000000123";
   const timestamp = "2026-12-18T10:00:00Z";
   let read = false;
+  let refundRequested = false;
   await page.route("**/api/v1/wallets/*/transactions*", route => route.fulfill({ json: [{
     id: "transaction-1", type: "HOLD_CAPTURED", direction: "DEBIT",
     amount: "352.50", paymentId, reason: "Electricity payment", createdAt: timestamp,
@@ -483,6 +484,12 @@ test("activity details and customer inbox support read state and payment navigat
         status: "DELIVERED", createdAt: timestamp, readAt: read ? timestamp : null,
       }] : [],
     } });
+    if (path.endsWith("/refunds/" + paymentId)) {
+      const refund = { id: "refund-1", paymentId, reference: "REF-TEST", amount: "352.50",
+        status: "REQUESTED", reason: "Duplicate", createdAt: timestamp };
+      if (route.request().method() === "POST") { refundRequested = true; return route.fulfill({ json: refund }); }
+      return route.fulfill({ json: { refund: refundRequested ? refund : null } });
+    }
     if (path.endsWith("/payments/" + paymentId)) return route.fulfill({ json: {
       paymentId, reference: "PAY-DETAIL", biller: "ElectroCo", billAmount: "350.00",
       feeAmount: "2.50", totalAmount: "352.50", status: "COMPLETED",
@@ -499,7 +506,9 @@ test("activity details and customer inbox support read state and payment navigat
   await navigate("Activity");
   await page.getByRole("button", { name: "Electricity payment" }).click();
   await expect(page.getByText("PAY-DETAIL")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request refund" })).toBeDisabled();
+  await page.getByLabel("Reason for full refund").fill("Duplicate");
+  await page.getByRole("button", { name: "Request refund" }).click();
+  await expect(page.getByText(/REF-TEST/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Payment history" })).toBeVisible();
   await navigate("Notifications");
   await page.getByRole("button", { name: "Mark read" }).click();
