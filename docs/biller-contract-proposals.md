@@ -54,8 +54,8 @@ The user approved this PayLink mock contract on 2026-12-17 for implementation. T
 - `mocks/electroco/server.py` and `docker-compose.yml`
 - `src/test/java/com/paylink/biller/integration/electroco/ElectroCoGatewayTest.java`
 
-The implementation is local and awaits teammate review and merge. Contract tests cover canonical signatures, integer conversion, missing keys and fractional piasters.
+The implementation merged in PR #46 and signed CI journeys were added in PR #50. Contract tests cover canonical signatures, integer conversion, missing keys and fractional piasters.
 
-## FR-27 refund policy decision needed
+## FR-27 approved refund policy
 
-The brief says the customer may request a refund of a completed payment and support approves it. Section 2.5 makes `Completed` final. Proposed interpretation for review: preserve the completed payment as final, create a separate refund request with `PENDING/APPROVED/REJECTED` lifecycle, and on approval issue one idempotent ledger credit linked to the original payment. No automatic refund for `Unknown`; do not transition a completed payment to `Refunded` unless the team/instructor resolves the conflict with section 2.5. Owner and partial/full refund scope still need an explicit team decision.
+The brief says the customer may request a refund of a completed payment and support approves it. Section 2.5 makes `Completed` final. The approved project policy is to preserve the completed payment as final, create a separate refund request with `PENDING/APPROVED/REJECTED` lifecycle, and on approval issue one idempotent ledger credit linked to the original payment. No automatic refund for `Unknown`; do not transition a completed payment to `Refunded` because completed payments remain final. The user approved full refunds only. Joy owns refund records, Roaa owns ledger credit, and Yehia owns support review endpoints.
