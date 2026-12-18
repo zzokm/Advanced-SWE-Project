@@ -93,6 +93,7 @@ public class PreviewSeedService {
                 PREVIEW_CUSTOMER_ID,
                 PREVIEW_WALLET_ID);
         jdbc.update("DELETE FROM notification_messages WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
+        jdbc.update("DELETE FROM completed_payment_refunds WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM verification_requests WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM fraud_account_blocks WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM ledger_entries WHERE wallet_id = ?", PREVIEW_WALLET_ID);
@@ -256,7 +257,7 @@ public class PreviewSeedService {
 
         // Give the preview workspace real, isolated history and inbox rows.
         List<Map<String, Object>> previewPayments = jdbc.queryForList(
-                "SELECT id, state, created_at, reference FROM payments WHERE wallet_id = ? ORDER BY reference",
+                "SELECT id, state, created_at, reference, bill_amount, biller_external_ref FROM payments WHERE wallet_id = ? ORDER BY reference",
                 PREVIEW_WALLET_ID);
         int sequence = 0;
         for (Map<String, Object> payment : previewPayments) {
@@ -273,18 +274,26 @@ public class PreviewSeedService {
             for (int step = 0; step < states.size(); step++) {
                 String next = states.get(step);
                 jdbc.update("INSERT INTO payment_state_transitions (id, payment_id, from_state, to_state, reason, occurred_at) "
-                                + "VALUES (?, ?, ?, ?, 'Preview payment history', ?)",
+                                + "VALUES (?, ?, ?, ?, ?, ?)",
                         deterministicUuid(20000 + sequence * 5 + step), paymentId, previous, next,
+                        payment.get("reference") + " — " + next,
                         new Timestamp(at.getTime() + step * 1000L));
                 previous = next;
             }
+            String reference = String.valueOf(payment.get("reference"));
+            jdbc.update("INSERT INTO biller_calls (id, payment_id, reference, operation, outcome, failure_code, external_reference, amount, duration_millis, called_at) "
+                            + "VALUES (?, ?, ?, 'PAY', ?, ?, ?, ?, ?, ?)",
+                    deterministicUuid(22000 + sequence), paymentId, reference, state,
+                    state.equals("FAILED") ? "BILLER_REFUSED" : state.equals("UNKNOWN") ? "BILLER_TIMEOUT" : null,
+                    state.equals("COMPLETED") ? "EXT-" + reference : null,
+                    payment.get("bill_amount"), state.equals("UNKNOWN") ? 10000 : 250, at);
             String outcome = state.toLowerCase(java.util.Locale.ROOT);
             jdbc.update("INSERT INTO notification_messages "
                             + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
                             + "VALUES (?, ?, ?, ?, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
                     deterministicUuid(9700 + sequence), deterministicUuid(9800 + sequence),
                     "payment." + outcome, paymentId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
-                    "Payment " + payment.get("reference") + " is " + outcome + ".",
+                    "Payment " + reference + " is " + outcome + " (" + payment.get("bill_amount") + " EGP bill amount).",
                     at, at);
             sequence++;
         }
@@ -301,7 +310,7 @@ public class PreviewSeedService {
                             + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
                             + "VALUES (?, ?, 'wallet.topup', NULL, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
                     UUID.randomUUID(), ledgerId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
-                    "Top-up " + topupRow.get("correlation_id") + " received: " + topupRow.get("amount") + " EGP.", at, at);
+                    "Top-up " + topupRow.get("correlation_id") + " received: " + topupRow.get("amount") + " EGP. Ledger reference: " + ledgerId + ".", at, at);
         }
 
         // 4. Seed verification & audit trail entries for full traceability

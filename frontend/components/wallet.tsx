@@ -54,7 +54,7 @@ import {
 } from "../lib/api";
 import { Button, Input, Label, Overlay } from "./ui";
 import { LiveRefundDetails } from "./live-refunds";
-import { CustomerInbox, PaymentDetails, RefundSupportPreview, PreviewRefundDetails, refunds, previewUnread } from "./customer-workspace";
+import { CustomerInbox, PaymentDetails, RefundSupportPreview, previewUnread } from "./customer-workspace";
 
 type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Refunds";
 type ActivityFilter = "ALL" | "PAYMENT" | "TOP_UP" | "REFUND";
@@ -637,7 +637,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   }
 
   function openPayment(id: string, refund = false) {
-    setSelectedLiveRefund(refund && !preview);
+    setSelectedLiveRefund(refund);
     setSelectedPayment(id);
     navigate("Payment details");
   }
@@ -1036,13 +1036,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   );
 
   const displaying = balance;
-  const previewRefunds = preview ? refunds().filter(r => r.status === "APPROVED") : [];
-  const selectedRefund = previewRefunds.find(r => r.refundReference === selectedPayment);
-  const activityRows = preview && historyPage === 0 ? [
-    ...previewRefunds.map(r => ({ id: r.refundReference, type: "REFUND", direction: "CREDIT",
-      amount: r.amount, paymentId: r.refundReference, reason: "Refund " + r.refundReference, createdAt: r.createdAt })),
-    ...rows,
-  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : rows;
+  const activityRows = rows;
   const filteredActivity =
     activityFilter === "ALL"
       ? activityRows
@@ -1467,9 +1461,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                   </section>
                 )}
 
-                {page === "Payment details" && selectedRefund && <PreviewRefundDetails refund={selectedRefund} />}
-                {page === "Payment details" && selectedPayment && selectedLiveRefund && <LiveRefundDetails paymentId={selectedPayment} onOriginal={() => openPayment(selectedPayment)} />}
-                {page === "Payment details" && selectedPayment && !selectedRefund && !selectedLiveRefund &&
+                {page === "Payment details" && selectedPayment && selectedLiveRefund && <LiveRefundDetails preview={preview} paymentId={selectedPayment} onOriginal={() => openPayment(selectedPayment)} />}
+                {page === "Payment details" && selectedPayment && !selectedLiveRefund &&
                   <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} />}
                 {page === "Notifications" &&
                   <CustomerInbox preview={preview} onPayment={openPayment} onUnread={setUnread} />}

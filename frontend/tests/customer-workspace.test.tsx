@@ -51,19 +51,37 @@ it("opens the live support queue and records an approval", async () => {
   await waitFor(() => expect(approved).toBe(true));
 });
 
-it("prevents duplicate preview refunds and supports a synthetic decision", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => response(detail));
+it("uses persisted preview refund requests and support decisions", async () => {
+  let refund: { id: string; paymentId: string; reference: string; paymentReference: string; amount: string; status: string; reason: string; createdAt: string } | null = null;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path.includes("/workspace/preview-refunds/")) {
+      if (refund) refund.status = "APPROVED";
+      return response(refund);
+    }
+    if (path.includes("/workspace/preview-refunds")) return response({ items: refund ? [refund] : [], hasMore: false });
+    if (path.includes("/workspace/refunds/")) {
+      if (init?.method === "POST") {
+        refund = { id: "refund-1", paymentId: "payment-1", reference: "REF-1", paymentReference: "PAY-1", amount: "352.50", status: "REQUESTED", reason: "Duplicate", createdAt: detail.createdAt };
+        return response(refund);
+      }
+      return response({ refund });
+    }
+    return response(detail);
+  });
   const user = userEvent.setup();
   const view = render(<PaymentDetails id="payment-1" preview />);
-  await user.click(await screen.findByRole("button", { name: "Request preview refund" }));
-  expect((screen.getByRole("button", { name: "Request recorded" }) as HTMLButtonElement).disabled).toBe(true);
+  await user.type(await screen.findByLabelText("Reason for full refund"), "Duplicate");
+  await user.click(screen.getByRole("button", { name: "Request refund" }));
+  expect(await screen.findByText("REQUESTED")).toBeTruthy();
   view.unmount();
   const support = render(<RefundSupportPreview />);
-  await user.click(await screen.findByRole("button", { name: "Preview approve" }));
-  expect(await screen.findByText(/APPROVED/)).toBeTruthy();
+  await user.type(await screen.findByLabelText("Decision reason"), "Verified");
+  await user.click(await screen.findByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(refund?.status).toBe("APPROVED"));
   support.unmount();
   render(<PaymentDetails id="payment-1" preview />);
-  expect(await screen.findByText("Preview status: APPROVED")).toBeTruthy();
+  expect(await screen.findByText("APPROVED")).toBeTruthy();
 });
 
 it("recovers inbox errors and updates read state using the preview session", async () => {

@@ -82,6 +82,16 @@ class PreviewSeedServiceTest {
             assertThat(account.walletId()).isEqualTo(PreviewSeedService.PREVIEW_WALLET_ID);
             assertThat(account.preview()).isTrue();
 
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p WHERE p.wallet_id = ? AND "
+                    + "(SELECT COUNT(*) FROM payment_state_transitions t WHERE t.payment_id = p.id) <> 4",
+                    Integer.class, account.walletId())).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p JOIN notification_messages n "
+                    + "ON n.payment_id = p.id AND n.customer_id = p.customer_id WHERE p.wallet_id = ? "
+                    + "AND n.body LIKE CONCAT('%', p.reference, '%')", Integer.class, account.walletId())).isEqualTo(11);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p JOIN biller_calls b "
+                    + "ON b.payment_id = p.id AND b.reference = p.reference AND b.amount = p.bill_amount "
+                    + "WHERE p.wallet_id = ?", Integer.class, account.walletId())).isEqualTo(11);
+
             Balances balances = walletService.getBalances(account.walletId());
             assertThat(balances.available()).isEqualByComparingTo(new BigDecimal("25793.75"));
             assertThat(balances.held()).isEqualByComparingTo(new BigDecimal("1713.75"));
@@ -120,7 +130,7 @@ class PreviewSeedServiceTest {
                     "SELECT COUNT(*) FROM payment_state_transitions WHERE payment_id = ? AND reason = 'test history'",
                     Integer.class, paymentId)).isZero();
             assertThat(jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM biller_calls WHERE payment_id = ?",
+                    "SELECT COUNT(*) FROM biller_calls WHERE payment_id = ? AND reference = 'test'",
                     Integer.class, paymentId)).isZero();
             assertThat(walletService.getBalances(account.walletId()).available())
                     .isEqualByComparingTo(new BigDecimal("25793.75"));
