@@ -78,7 +78,9 @@ it("supports persistent preview mode isolated from main wallet, back button, and
   const exploreBtn = await screen.findByRole("button", {
     name: "Explore a sample wallet",
   });
+  expect(exploreBtn.classList.contains("subtle-action-button")).toBe(true);
   await user.click(exploreBtn);
+  expect((await screen.findByRole("button", { name: "View all" })).classList.contains("subtle-action-button")).toBe(true);
 
   expect(document.querySelector(".preview-banner")).toBeNull();
   expect(await screen.findByText("25,793.75 EGP")).toBeTruthy();

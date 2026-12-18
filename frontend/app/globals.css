@@ -1020,9 +1020,9 @@ h3 {
   }
 }
 
-.button.sample-wallet-button {
+.button.subtle-action-button {
   background: var(--hover);
 }
-.button.sample-wallet-button:hover:not(:disabled) {
+.button.subtle-action-button:hover:not(:disabled) {
   background: var(--thumb);
 }
