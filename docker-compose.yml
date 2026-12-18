@@ -125,6 +125,7 @@ services:
       context: ./frontend
     environment:
       PAYLINK_API_ORIGIN: http://app:8080
+      PAYLINK_SUPPORT_TOKEN: ${PAYLINK_SUPPORT_TOKEN:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

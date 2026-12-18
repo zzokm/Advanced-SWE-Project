@@ -29,6 +29,7 @@ services:
     restart: unless-stopped
     environment:
       PAYLINK_DEMO_PASSWORD: ${PAYLINK_DEMO_PASSWORD:?Set PAYLINK_DEMO_PASSWORD in Dokploy}
+      PAYLINK_SUPPORT_TOKEN: ${PAYLINK_SUPPORT_TOKEN:-}
     healthcheck:
       test:
         - CMD
