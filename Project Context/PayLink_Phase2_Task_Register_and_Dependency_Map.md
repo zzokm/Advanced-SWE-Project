@@ -112,3 +112,9 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 Main at the start of this work was `e0afe5e`, including merged PR #53. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) contains the customer workspace implementation; review and merge remain pending; [CI passed](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50198381191) on `1033f45`.
 
 An item requiring a team decision or independent evidence remains open until that evidence is recorded. UY-FE-02 and UY-NOT-01 are assigned to Yehia and are tracked above.
+
+## Customer workspace follow-up (local branch)
+
+Main includes [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54); [main CI](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50200859325) passed. The current local branch adds New/Read inbox tabs, customer-scoped mark-all, payment status refresh and a revised timeline. Preview refunds have separate references, activity entries and notices, with seeded payment histories and top-up notices. These changes await review and merge.
+
+Live refund execution remains open under J-REF-01, R-REF-01 and UY-REF-01. The preview uses browser session storage and does not credit the ledger. Live top-up/refund event production and delivery still require backend integration.

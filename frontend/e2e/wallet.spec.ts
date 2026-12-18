@@ -478,10 +478,10 @@ test("activity details and customer inbox support read state and payment navigat
       return route.fulfill({ json: {} });
     }
     if (path.endsWith("/inbox")) return route.fulfill({ json: {
-      unread: read ? 0 : 1, hasMore: false, items: [{
+      unread: read ? 0 : 1, hasMore: false, items: (new URL(route.request().url()).searchParams.get("tab") === "read") === read ? [{
         id: "message-1", paymentId, eventName: "PaymentCompleted", body: "Your electricity payment is complete.",
         status: "DELIVERED", createdAt: timestamp, readAt: read ? timestamp : null,
-      }],
+      }] : [],
     } });
     if (path.endsWith("/payments/" + paymentId)) return route.fulfill({ json: {
       paymentId, reference: "PAY-DETAIL", biller: "ElectroCo", billAmount: "350.00",
@@ -503,8 +503,10 @@ test("activity details and customer inbox support read state and payment navigat
   await expect(page.getByRole("heading", { name: "Payment history" })).toBeVisible();
   await navigate("Notifications");
   await page.getByRole("button", { name: "Mark read" }).click();
+  await page.getByRole("button", { name: "Read", exact: true }).click();
   await expect(page.getByRole("button", { name: "Mark unread" })).toBeVisible();
   await page.getByRole("button", { name: "Mark unread" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
   await expect(page.getByRole("button", { name: "Mark read" })).toBeVisible();
   await page.getByRole("button", { name: "View payment" }).click();
   await expect(page.getByText("PAY-DETAIL")).toBeVisible();

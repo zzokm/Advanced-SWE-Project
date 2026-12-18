@@ -265,23 +265,43 @@ public class PreviewSeedService {
             Object created = payment.get("created_at");
             Timestamp at = created instanceof Timestamp timestamp ? timestamp
                     : Timestamp.from(((java.time.OffsetDateTime) created).toInstant());
-            jdbc.update("INSERT INTO payment_state_transitions (id, payment_id, from_state, to_state, reason, occurred_at) "
-                    + "VALUES (?, ?, NULL, 'INITIATED', 'Preview payment created', ?)",
-                    deterministicUuid(9600 + sequence * 2), paymentId, at);
-            jdbc.update("INSERT INTO payment_state_transitions (id, payment_id, from_state, to_state, reason, occurred_at) "
-                    + "VALUES (?, ?, 'INITIATED', ?, 'Preview payment outcome', ?)",
-                    deterministicUuid(9601 + sequence * 2), paymentId, state, new Timestamp(at.getTime() + 1));
-            if (sequence < 4 && ("COMPLETED".equals(state) || "FAILED".equals(state))) {
-                jdbc.update("INSERT INTO notification_messages "
-                        + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
-                        deterministicUuid(9700 + sequence), deterministicUuid(9800 + sequence),
-                        "COMPLETED".equals(state) ? "payment.completed" : "payment.failed",
-                        paymentId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
-                        "Payment " + payment.get("reference") + ("COMPLETED".equals(state) ? " completed." : " failed."),
-                        at, at);
+            List<String> states = switch (state) {
+                case "COMPLETED", "FAILED", "UNKNOWN" -> List.of("INITIATED", "FUNDS_HELD", "SENT_TO_BILLER", state);
+                default -> List.of("INITIATED", state);
+            };
+            String previous = null;
+            for (int step = 0; step < states.size(); step++) {
+                String next = states.get(step);
+                jdbc.update("INSERT INTO payment_state_transitions (id, payment_id, from_state, to_state, reason, occurred_at) "
+                                + "VALUES (?, ?, ?, ?, 'Preview payment history', ?)",
+                        deterministicUuid(20000 + sequence * 5 + step), paymentId, previous, next,
+                        new Timestamp(at.getTime() + step * 1000L));
+                previous = next;
             }
+            String outcome = state.toLowerCase(java.util.Locale.ROOT);
+            jdbc.update("INSERT INTO notification_messages "
+                            + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
+                            + "VALUES (?, ?, ?, ?, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
+                    deterministicUuid(9700 + sequence), deterministicUuid(9800 + sequence),
+                    "payment." + outcome, paymentId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
+                    "Payment " + payment.get("reference") + " is " + outcome + ".",
+                    at, at);
             sequence++;
+        }
+
+        List<Map<String, Object>> topups = jdbc.queryForList(
+                "SELECT id, correlation_id, amount, created_at FROM ledger_entries WHERE wallet_id = ? AND entry_type = 'TOP_UP' AND direction = 'CREDIT' ORDER BY created_at",
+                PREVIEW_WALLET_ID);
+        for (Map<String, Object> topupRow : topups) {
+            UUID ledgerId = (UUID) topupRow.get("id");
+            Object created = topupRow.get("created_at");
+            Timestamp at = created instanceof Timestamp timestamp ? timestamp
+                    : Timestamp.from(((java.time.OffsetDateTime) created).toInstant());
+            jdbc.update("INSERT INTO notification_messages "
+                            + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
+                            + "VALUES (?, ?, 'wallet.topup', NULL, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
+                    UUID.randomUUID(), ledgerId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
+                    "Top-up " + topupRow.get("correlation_id") + " received: " + topupRow.get("amount") + " EGP.", at, at);
         }
 
         // 4. Seed verification & audit trail entries for full traceability

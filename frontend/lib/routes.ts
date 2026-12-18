@@ -18,7 +18,8 @@ export function allowedRoute(method: string, path: string[]) {
   }
   if (method !== "POST") return false;
   if (group === "workspace")
-    return path.length === 4 && key === "inbox" && id.test(operation) && path[3] === "read";
+    return (path.length === 3 && key === "inbox" && operation === "read-all") ||
+      path.length === 4 && key === "inbox" && id.test(operation) && path[3] === "read";
   if (group === "preview") return path.length === 2 && key === "reset";
   if (group === "customers")
     return (

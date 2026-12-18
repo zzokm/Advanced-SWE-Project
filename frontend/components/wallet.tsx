@@ -53,9 +53,9 @@ import {
   type Transaction,
 } from "../lib/api";
 import { Button, Input, Label, Overlay } from "./ui";
-import { CustomerInbox, PaymentDetails, RefundSupportPreview } from "./customer-workspace";
+import { CustomerInbox, PaymentDetails, RefundSupportPreview, PreviewRefundDetails, refunds, previewUnread } from "./customer-workspace";
 
-type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Refund support preview";
+type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Refunds";
 type ActivityFilter = "ALL" | "PAYMENT" | "TOP_UP" | "REFUND";
 type TopUp = {
   amount: string;
@@ -584,7 +584,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     const start = setTimeout(() => {
     if (!activeAccount) { setUnread(0); return; }
     api<{ unread: number }>("/workspace/inbox", undefined, undefined, preview)
-      .then(value => { if (active) setUnread(value.unread); })
+      .then(value => { if (active) setUnread(value.unread + (preview ? previewUnread() : 0)); })
       .catch(() => { if (active) setUnread(0); });
     }, 0);
     return () => { active = false; clearTimeout(start); };
@@ -1023,27 +1023,35 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
           onClick={() => navigate(label, { resetSub: true })}
         >
           <Icon size={19} />
-          <span>{label}{label === "Notifications" && unread > 0 && <small className="unread-count"> {unread}</small>}</span>
+          <span>{label}{label === "Notifications" && unread > 0 && <small className="unread-count">{unread}</small>}</span>
         </Button>
       ))}
-      {preview && <Button variant="ghost" aria-current={page === "Refund support preview" ? "page" : undefined}
-        onClick={() => navigate("Refund support preview")}><ShieldCheck size={19} /><span>Refund support preview</span></Button>}
+      <div className="support-nav-label">Support view</div>
+      <Button variant="ghost" aria-current={page === "Refunds" ? "page" : undefined}
+        onClick={() => navigate("Refunds")}><ShieldCheck size={19} /><span>Refunds</span></Button>
     </nav>
   );
 
   const displaying = balance;
+  const previewRefunds = preview ? refunds().filter(r => r.status === "APPROVED") : [];
+  const selectedRefund = previewRefunds.find(r => r.refundReference === selectedPayment);
+  const activityRows = preview && historyPage === 0 ? [
+    ...previewRefunds.map(r => ({ id: r.refundReference, type: "REFUND", direction: "CREDIT",
+      amount: r.amount, paymentId: r.refundReference, reason: "Refund " + r.refundReference, createdAt: r.createdAt })),
+    ...rows,
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : rows;
   const filteredActivity =
     activityFilter === "ALL"
-      ? rows
+      ? activityRows
       : activityFilter === "PAYMENT"
-        ? rows.filter((r) =>
+        ? activityRows.filter((r) =>
             ["HOLD_CAPTURED", "HOLD_CREATED", "PAYMENT", "PAYMENT_CHARGE"].includes(
               r.type,
             ),
           )
         : activityFilter === "REFUND"
-          ? rows.filter((r) => ["HOLD_RELEASED", "REFUND"].includes(r.type))
-          : rows.filter((r) => r.type === activityFilter);
+          ? activityRows.filter((r) => ["HOLD_RELEASED", "REFUND"].includes(r.type))
+          : activityRows.filter((r) => r.type === activityFilter);
 
   const subCrumb = (() => {
     if (page === "Wallet" && ready && !customer && !preview)
@@ -1197,7 +1205,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       ? "Review movements in your wallet."
                       : page === "Notifications" ? "Review payment updates and manage read status."
                         : page === "Payment details" ? "Review the payment breakdown and status history."
-                        : page === "Refund support preview" ? "Explore the support workflow with synthetic data."
+                        : page === "Refunds" ? "Explore the support workflow with synthetic data."
                         : "Request a wallet verification upgrade."}
               </p>
             </div>
@@ -1456,11 +1464,12 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                   </section>
                 )}
 
-                {page === "Payment details" && selectedPayment &&
+                {page === "Payment details" && selectedRefund && <PreviewRefundDetails refund={selectedRefund} />}
+                {page === "Payment details" && selectedPayment && !selectedRefund &&
                   <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} />}
                 {page === "Notifications" &&
                   <CustomerInbox preview={preview} onPayment={openPayment} onUnread={setUnread} />}
-                {page === "Refund support preview" && preview && <RefundSupportPreview />}
+                {page === "Refunds" && <RefundSupportPreview preview={preview} />}
 
                 {page === "Pay bill" &&
                   (payment ? (
