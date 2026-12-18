@@ -174,3 +174,7 @@ The delivery is acceptable only when every mandatory checkbox above has evidence
 ### Frontend follow-up
 
 - [~] **UY-FE-01 — Mobile top-up input and navigation polish.** Follow-up branch validates and normalizes TopUpNet amounts and improves sidebar and error feedback. Desktop and phone fixture tests pass. See the task register for remaining live verification.
+
+### Deployment incident follow-up
+
+Preview reseeding startup recovery is covered by the focused regression test in the fix branch. Public deployment verification and merge evidence remain pending. See the [deployment runbook](../docs/operations/dokploy-deployment.md).

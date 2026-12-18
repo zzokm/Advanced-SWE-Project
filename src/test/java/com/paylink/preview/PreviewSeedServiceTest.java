@@ -93,7 +93,25 @@ class PreviewSeedServiceTest {
             assertThat(walletService.getBalances(account.walletId()).available())
                     .isEqualByComparingTo(new BigDecimal("26293.75"));
 
+            // Real payments can accumulate history and biller calls before a redeploy.
+            UUID paymentId = jdbc.queryForObject(
+                    "SELECT id FROM payments WHERE wallet_id = ? ORDER BY reference LIMIT 1",
+                    UUID.class, account.walletId());
+            jdbc.update(
+                    "INSERT INTO payment_state_transitions (id, payment_id, to_state, reason, occurred_at) "
+                            + "VALUES (?, ?, 'COMPLETED', 'test history', CURRENT_TIMESTAMP)",
+                    UUID.randomUUID(), paymentId);
+            jdbc.update(
+                    "INSERT INTO biller_calls (id, payment_id, reference, operation, outcome, duration_millis, called_at) "
+                            + "VALUES (?, ?, 'test', 'PAY', 'SUCCESS', 1, CURRENT_TIMESTAMP)",
+                    UUID.randomUUID(), paymentId);
             previewSeedService.reseedPreviewWallet();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM payment_state_transitions WHERE payment_id = ?",
+                    Integer.class, paymentId)).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM biller_calls WHERE payment_id = ?",
+                    Integer.class, paymentId)).isZero();
             assertThat(walletService.getBalances(account.walletId()).available())
                     .isEqualByComparingTo(new BigDecimal("25793.75"));
         } finally {
@@ -113,6 +131,14 @@ class PreviewSeedServiceTest {
                     PreviewSeedService.PREVIEW_WALLET_ID);
             jdbc.update(
                     "DELETE FROM holds WHERE wallet_id = ?", PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update(
+                    "DELETE FROM payment_state_transitions WHERE payment_id IN "
+                            + "(SELECT id FROM payments WHERE wallet_id = ?)",
+                    PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update(
+                    "DELETE FROM biller_calls WHERE payment_id IN "
+                            + "(SELECT id FROM payments WHERE wallet_id = ?)",
+                    PreviewSeedService.PREVIEW_WALLET_ID);
             jdbc.update(
                     "DELETE FROM payments WHERE wallet_id = ?",
                     PreviewSeedService.PREVIEW_WALLET_ID);

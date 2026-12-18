@@ -46,6 +46,7 @@ public class PreviewSeedService {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Transactional
     public void onApplicationReady() {
         if (properties.isSeedOnStartup()) {
             reseedPreviewWallet();
@@ -95,12 +96,17 @@ public class PreviewSeedService {
         jdbc.update("DELETE FROM fraud_account_blocks WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM ledger_entries WHERE wallet_id = ?", PREVIEW_WALLET_ID);
         jdbc.update("DELETE FROM holds WHERE wallet_id = ?", PREVIEW_WALLET_ID);
+        jdbc.update(
+                "DELETE FROM payment_state_transitions WHERE payment_id IN "
+                        + "(SELECT id FROM payments WHERE wallet_id = ?)",
+                PREVIEW_WALLET_ID);
+        jdbc.update(
+                "DELETE FROM biller_calls WHERE payment_id IN "
+                        + "(SELECT id FROM payments WHERE wallet_id = ?)",
+                PREVIEW_WALLET_ID);
         jdbc.update("DELETE FROM payments WHERE wallet_id = ?", PREVIEW_WALLET_ID);
         jdbc.update("DELETE FROM wallets WHERE id = ?", PREVIEW_WALLET_ID);
-        jdbc.update(
-                "DELETE FROM customers WHERE id = ? OR phone = ?",
-                PREVIEW_CUSTOMER_ID,
-                PREVIEW_PHONE);
+        jdbc.update("DELETE FROM customers WHERE id = ?", PREVIEW_CUSTOMER_ID);
 
         // 1. Insert isolated preview customer and wallet
         Timestamp createdTs = Timestamp.from(now.minus(14, ChronoUnit.DAYS));
