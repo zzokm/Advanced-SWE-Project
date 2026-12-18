@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) passed backend, frontend and Compose but failed the Firefox accessibility check during the sidebar animation. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) waits for the wordmark transition before checking contrast. Customer workspace changes are unmerged; use the PR and its CI for current evidence.
+**Status snapshot:** 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) failed the Firefox accessibility check during sidebar animation. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) fixes the wordmark accessibility and waits for the animation before checking contrast. [PR CI #50198381191](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50198381191) passed backend, frontend, browser/accessibility and Compose/rollback on `1033f45`. The PR remains unmerged; a documentation-only evidence update follows.
 
 ## Keeping this checklist current
 
