@@ -420,7 +420,12 @@ function PaymentStatusCard({
           </Button>
         )}
         {onViewActivity && (
-          <Button variant="ghost" disabled={busy} onClick={onViewActivity}>
+          <Button
+            variant="secondary"
+            className="subtle-action-button"
+            disabled={busy}
+            onClick={onViewActivity}
+          >
             View in Activity
           </Button>
         )}
@@ -1243,7 +1248,12 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                     <Button variant="primary" disabled={busy}>
                       {busy ? "Creating wallet…" : "Create wallet"}
                     </Button>
-                    <Button type="button" variant="secondary" className="sample-wallet-button" onClick={switchMode}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="subtle-action-button"
+                      onClick={switchMode}
+                    >
                       Explore a sample wallet
                     </Button>
                   </div>
@@ -1294,7 +1304,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       </h2>
                       {page === "Wallet" ? (
                         <Button
-                          variant="ghost"
+                          variant="secondary"
+                          className="subtle-action-button"
                           onClick={() => navigate("Activity")}
                         >
                           View all <ChevronRight size={16} />
