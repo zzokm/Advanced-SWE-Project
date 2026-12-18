@@ -7,7 +7,7 @@ export function allowedRoute(method: string, path: string[]) {
   if (method === "GET") {
     if (group === "workspace")
       return (key === "refunds" && (path.length === 2 || (path.length === 3 && id.test(operation)))) ||
-        (path.length === 2 && key === "inbox") ||
+        (path.length === 2 && ["inbox", "preview-refunds"].includes(key)) ||
         (path.length === 3 && key === "payments" && id.test(operation));
     if (group === "billers") return path.length === 1;
     if (group === "preview") return path.length === 2 && key === "account";
@@ -22,7 +22,8 @@ export function allowedRoute(method: string, path: string[]) {
   }
   if (method !== "POST") return false;
   if (group === "workspace")
-    return (path.length === 3 && key === "refunds" && id.test(operation)) ||
+    return (path.length === 4 && key === "preview-refunds" && id.test(operation) && ["approve", "reject"].includes(path[3])) ||
+      (path.length === 3 && key === "refunds" && id.test(operation)) ||
       (path.length === 3 && key === "inbox" && operation === "read-all") ||
       path.length === 4 && key === "inbox" && id.test(operation) && path[3] === "read";
   if (group === "preview") return path.length === 2 && key === "reset";

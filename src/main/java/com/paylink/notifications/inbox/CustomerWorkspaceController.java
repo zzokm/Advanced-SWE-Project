@@ -53,7 +53,7 @@ public class CustomerWorkspaceController {
     public record Step(String state, OffsetDateTime at) {}
     public record Details(UUID paymentId, String reference, String biller, BigDecimal billAmount,
             BigDecimal feeAmount, BigDecimal totalAmount, String status, String failureCode,
-            String failureReason, OffsetDateTime createdAt, List<Step> history) {}
+            String failureReason, String billerReference, OffsetDateTime createdAt, List<Step> history) {}
 
     @Operation(summary = "List the current customer notification inbox", description = "Returns 20 push messages per page and the total unread count.")
     @GetMapping("/inbox")
@@ -119,7 +119,7 @@ public class CustomerWorkspaceController {
             default -> "The payment could not be completed. Check its status before trying again.";
         };
         return new Details(p.getId(), p.getReference(), catalog.findNameById(p.getBillerId()).orElse("Biller"),
-                p.getBillAmount(), p.getFeeAmount(), p.getTotalAmount(), p.getStatus().name(), code, reason,
+                p.getBillAmount(), p.getFeeAmount(), p.getTotalAmount(), p.getStatus().name(), code, reason, p.getBillerExternalRef(),
                 p.getCreatedAt(), history.stream()
                         .map(t -> new Step(t.getToState().name(), t.getOccurredAt())).toList());
     }

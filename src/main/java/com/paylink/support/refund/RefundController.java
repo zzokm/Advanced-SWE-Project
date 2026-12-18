@@ -40,6 +40,25 @@ public class RefundController {
         var result = workflow.customerList(sessions.customer(auth), page);
         return new PageView(result.stream().map(RefundController::view).toList(), result.hasNext());
     }
+    private UUID previewCustomer(String auth) {
+        UUID customer = sessions.customer(auth);
+        if (!customer.equals(com.paylink.preview.PreviewSeedService.PREVIEW_CUSTOMER_ID))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        return customer;
+    }
+    @GetMapping("/api/v1/workspace/preview-refunds")
+    public PageView previewList(@RequestHeader(value="Authorization", required=false) String auth,
+            @RequestParam(defaultValue="0") int page) {
+        var result = workflow.customerList(previewCustomer(auth), page);
+        return new PageView(result.stream().map(RefundController::view).toList(), result.hasNext());
+    }
+    @PostMapping("/api/v1/workspace/preview-refunds/{id}/{decision}")
+    public View previewDecision(@RequestHeader(value="Authorization", required=false) String auth,
+            @PathVariable UUID id, @PathVariable String decision, @Valid @RequestBody Reason reason) {
+        if (!java.util.Set.of("approve", "reject").contains(decision))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        return view(workflow.decidePreview(previewCustomer(auth), id, decision.equals("approve"), reason.reason().trim()));
+    }
     @RequiresRole({Role.SUPPORT, Role.ADMIN})
     @GetMapping("/api/v1/support/refunds")
     public PageView pending(@RequestParam(defaultValue="0") int page) {

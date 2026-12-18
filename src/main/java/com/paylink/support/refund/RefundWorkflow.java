@@ -69,6 +69,19 @@ public class RefundWorkflow {
     @Transactional
     public CompletedPaymentRefund decide(UUID id, boolean approve, String reason) {
         var actor = ActorContext.current().orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return decideAs(id, approve, reason, actor);
+    }
+
+    @Transactional
+    public CompletedPaymentRefund decidePreview(UUID customer, UUID id, boolean approve, String reason) {
+        if (!customer.equals(com.paylink.preview.PreviewSeedService.PREVIEW_CUSTOMER_ID))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var owned = refunds.findById(id).filter(r -> r.getCustomerId().equals(customer))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return decideAs(owned.getId(), approve, reason, new com.paylink.config.Actor("preview-support", com.paylink.config.Role.SUPPORT));
+    }
+
+    private CompletedPaymentRefund decideAs(UUID id, boolean approve, String reason, com.paylink.config.Actor actor) {
         var refund = refunds.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         var target = approve ? CompletedPaymentRefund.Status.APPROVED : CompletedPaymentRefund.Status.REJECTED;
         if (refund.getStatus() == target) return refund;
@@ -76,7 +89,7 @@ public class RefundWorkflow {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund already decided");
         if (approve) wallet.refundCompletedPayment(refund.getPaymentId(), refund.getId());
         refund.decide(target, actor.id(), reason);
-        audit.record(AuditEntry.byCurrentActor("REFUND_" + target.name(), "REFUND", id, reason));
+        audit.record(new AuditEntry(actor.role().name(), actor.id(), "REFUND_" + target.name(), "REFUND", id, reason, null));
         var message = new NotificationMessageEntity(UUID.randomUUID(), "refund." + target.name().toLowerCase(java.util.Locale.ROOT),
                 refund.getPaymentId(), refund.getCustomerId(), NotificationChannel.PUSH, "refund",
                 refund.getCustomerId().toString(), "Refund REF-" + id + " for payment " + refund.getPaymentReference()
