@@ -20,6 +20,7 @@ class CustomerQueryControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean CustomerService customers;
+    @MockBean com.paylink.notifications.inbox.WorkspaceSessions sessions;
 
     @Test
     void customerIsReturnedWithLevelAndWallet() throws Exception {

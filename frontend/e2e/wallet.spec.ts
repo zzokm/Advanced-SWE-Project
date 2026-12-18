@@ -173,6 +173,8 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
   };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/workspace/inbox"))
+      return route.fulfill({ json: { items: [], unread: 0, hasMore: false } });
     if (path.endsWith("/preview/account"))
       return route.fulfill({ json: previewAccount });
     if (path.endsWith(`/wallets/${previewAccount.walletId}/balance`))
@@ -232,6 +234,7 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
   } else {
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(page.locator(".shell")).toHaveClass(/collapsed/);
+    await expect(page.locator(".wordmark-full")).toBeHidden();
   }
   expect(
     await page.evaluate(
@@ -457,4 +460,52 @@ test("mobile top-up sends the normalized amount through inquiry and payment", as
     { mobileNumber: "01012345678", amount: "25.00" },
     { mobileNumber: "01012345678", amount: "25.00" },
   ]);
+});
+
+test("activity details and customer inbox support read state and payment navigation", async ({ page }) => {
+  await fixtures(page);
+  const paymentId = "00000000-0000-4000-8000-000000000123";
+  const timestamp = "2026-12-18T10:00:00Z";
+  let read = false;
+  await page.route("**/api/v1/wallets/*/transactions*", route => route.fulfill({ json: [{
+    id: "transaction-1", type: "HOLD_CAPTURED", direction: "DEBIT",
+    amount: "352.50", paymentId, reason: "Electricity payment", createdAt: timestamp,
+  }] }));
+  await page.route("**/api/v1/workspace/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/read")) {
+      read = route.request().postDataJSON().read;
+      return route.fulfill({ json: {} });
+    }
+    if (path.endsWith("/inbox")) return route.fulfill({ json: {
+      unread: read ? 0 : 1, hasMore: false, items: [{
+        id: "message-1", paymentId, eventName: "PaymentCompleted", body: "Your electricity payment is complete.",
+        status: "DELIVERED", createdAt: timestamp, readAt: read ? timestamp : null,
+      }],
+    } });
+    if (path.endsWith("/payments/" + paymentId)) return route.fulfill({ json: {
+      paymentId, reference: "PAY-DETAIL", biller: "ElectroCo", billAmount: "350.00",
+      feeAmount: "2.50", totalAmount: "352.50", status: "COMPLETED",
+      createdAt: timestamp, history: [{ state: "COMPLETED", at: timestamp }],
+    } });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await register(page);
+  const navigate = async (name: string) => {
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name, exact: true }).click();
+  };
+  await navigate("Activity");
+  await page.getByRole("button", { name: "Electricity payment" }).click();
+  await expect(page.getByText("PAY-DETAIL")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Request refund" })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Payment history" })).toBeVisible();
+  await navigate("Notifications");
+  await page.getByRole("button", { name: "Mark read" }).click();
+  await expect(page.getByRole("button", { name: "Mark unread" })).toBeVisible();
+  await page.getByRole("button", { name: "Mark unread" }).click();
+  await expect(page.getByRole("button", { name: "Mark read" })).toBeVisible();
+  await page.getByRole("button", { name: "View payment" }).click();
+  await expect(page.getByText("PAY-DETAIL")).toBeVisible();
 });

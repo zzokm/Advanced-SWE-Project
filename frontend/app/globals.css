@@ -1026,3 +1026,27 @@ h3 {
 .button.subtle-action-button:hover:not(:disabled) {
   background: var(--thumb);
 }
+
+.entry-link { color: var(--text); background: none; border: 0; padding: 0; font: inherit; font-weight: 660; text-align: left; cursor: pointer; }
+.entry-link:hover { text-decoration: underline; }
+.workspace-panels { display: grid; gap: 16px; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; }
+.detail-grid dt, .timeline small { color: var(--muted); font-size: 13px; }
+.detail-grid dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.timeline, .inbox-list { list-style: none; margin: 0; padding: 0; }
+.timeline li, .inbox-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.inbox-list li { padding: 16px 0; }
+.inbox-list li + li { border-top: 1px solid var(--line); }
+.unread-count { border-radius: 20px; background: var(--hover); padding: 2px 6px; }
+
+.activity tr.payment-row { cursor: pointer; }
+.activity tr.payment-row:hover .entry-link { text-decoration: underline; }
+
+.collapsed .sidebar .wordmark-full {
+  visibility: hidden;
+  transition: opacity 220ms ease, transform 360ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 220ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collapsed .sidebar .wordmark-full { transition: none !important; }
+}

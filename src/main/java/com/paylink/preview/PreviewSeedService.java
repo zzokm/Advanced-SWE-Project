@@ -92,6 +92,7 @@ public class PreviewSeedService {
                 SEED_ACTOR_ID,
                 PREVIEW_CUSTOMER_ID,
                 PREVIEW_WALLET_ID);
+        jdbc.update("DELETE FROM notification_messages WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM verification_requests WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM fraud_account_blocks WHERE customer_id = ?", PREVIEW_CUSTOMER_ID);
         jdbc.update("DELETE FROM ledger_entries WHERE wallet_id = ?", PREVIEW_WALLET_ID);
@@ -251,6 +252,36 @@ public class PreviewSeedService {
                     new BigDecimal("11.25"),
                     "TopUpNet recharge — awaiting async callback",
                     now.minus(12, ChronoUnit.MINUTES));
+        }
+
+        // Give the preview workspace real, isolated history and inbox rows.
+        List<Map<String, Object>> previewPayments = jdbc.queryForList(
+                "SELECT id, state, created_at, reference FROM payments WHERE wallet_id = ? ORDER BY reference",
+                PREVIEW_WALLET_ID);
+        int sequence = 0;
+        for (Map<String, Object> payment : previewPayments) {
+            UUID paymentId = (UUID) payment.get("id");
+            String state = String.valueOf(payment.get("state"));
+            Object created = payment.get("created_at");
+            Timestamp at = created instanceof Timestamp timestamp ? timestamp
+                    : Timestamp.from(((java.time.OffsetDateTime) created).toInstant());
+            jdbc.update("INSERT INTO payment_state_transitions (id, payment_id, from_state, to_state, reason, occurred_at) "
+                    + "VALUES (?, ?, NULL, 'INITIATED', 'Preview payment created', ?)",
+                    deterministicUuid(9600 + sequence * 2), paymentId, at);
+            jdbc.update("INSERT INTO payment_state_transitions (id, payment_id, from_state, to_state, reason, occurred_at) "
+                    + "VALUES (?, ?, 'INITIATED', ?, 'Preview payment outcome', ?)",
+                    deterministicUuid(9601 + sequence * 2), paymentId, state, new Timestamp(at.getTime() + 1));
+            if (sequence < 4 && ("COMPLETED".equals(state) || "FAILED".equals(state))) {
+                jdbc.update("INSERT INTO notification_messages "
+                        + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
+                        deterministicUuid(9700 + sequence), deterministicUuid(9800 + sequence),
+                        "COMPLETED".equals(state) ? "payment.completed" : "payment.failed",
+                        paymentId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
+                        "Payment " + payment.get("reference") + ("COMPLETED".equals(state) ? " completed." : " failed."),
+                        at, at);
+            }
+            sequence++;
         }
 
         // 4. Seed verification & audit trail entries for full traceability

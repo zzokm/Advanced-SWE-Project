@@ -1,5 +1,7 @@
 package com.paylink.preview;
 
+import com.paylink.notifications.inbox.WorkspaceSessions;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,13 +13,18 @@ public class PreviewController {
 
     private final PreviewSeedService previewSeedService;
 
-    public PreviewController(PreviewSeedService previewSeedService) {
+    private final WorkspaceSessions sessions;
+
+    public PreviewController(PreviewSeedService previewSeedService, WorkspaceSessions sessions) {
         this.previewSeedService = previewSeedService;
+        this.sessions = sessions;
     }
 
     @GetMapping("/account")
-    public PreviewAccountView account() {
-        return previewSeedService.getOrSeedAccount();
+    public PreviewAccountView account(HttpServletResponse response) {
+        PreviewAccountView account = previewSeedService.getOrSeedAccount();
+        response.setHeader("X-PayLink-Session", sessions.issue(PreviewSeedService.PREVIEW_CUSTOMER_ID));
+        return account;
     }
 
     @PostMapping("/reset")

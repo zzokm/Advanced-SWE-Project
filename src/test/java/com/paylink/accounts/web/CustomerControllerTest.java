@@ -22,6 +22,7 @@ class CustomerControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean CustomerService customers;
+    @MockBean com.paylink.notifications.inbox.WorkspaceSessions sessions;
 
     @Test
     void registrationReturns201WithTheNewIds() throws Exception {

@@ -1,6 +1,8 @@
 package com.paylink.accounts.web;
 
 import com.paylink.accounts.service.CustomerService;
+import com.paylink.notifications.inbox.WorkspaceSessions;
+import jakarta.servlet.http.HttpServletResponse;
 import com.paylink.accounts.service.CustomerView;
 import com.paylink.accounts.service.RegisteredCustomer;
 import jakarta.validation.Valid;
@@ -19,16 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class CustomerController {
 
     private final CustomerService customers;
+    private final WorkspaceSessions sessions;
 
-    public CustomerController(CustomerService customers) {
+    public CustomerController(CustomerService customers, WorkspaceSessions sessions) {
         this.customers = customers;
+        this.sessions = sessions;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public RegisterCustomerResponse register(@Valid @RequestBody RegisterCustomerRequest request) {
+    public RegisterCustomerResponse register(@Valid @RequestBody RegisterCustomerRequest request, HttpServletResponse response) {
         RegisteredCustomer registered =
                 customers.register(request.name(), request.phone(), request.email());
+        response.setHeader("X-PayLink-Session", sessions.issue(registered.customerId()));
         return new RegisterCustomerResponse(
                 registered.customerId(), registered.walletId(), registered.verificationLevel());
     }

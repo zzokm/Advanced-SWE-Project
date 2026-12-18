@@ -88,6 +88,12 @@ public class NotificationMessageEntity {
         this.updatedAt = this.createdAt;
     }
 
+    @Column(name = "read_at")
+    private Instant readAt;
+
+    public Instant getReadAt() { return readAt; }
+    public void setReadAt(Instant readAt) { this.readAt = readAt; }
+
     public void markDelivered() {
         this.status = NotificationStatus.DELIVERED;
         this.updatedAt = Instant.now();

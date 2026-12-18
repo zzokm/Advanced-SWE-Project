@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-18 (Africa/Cairo). Checked main at `1943227`, including merged [PR #50](https://github.com/zzokm/Advanced-SWE-Project/pull/50), [PR #51](https://github.com/zzokm/Advanced-SWE-Project/pull/51) and [PR #52](https://github.com/zzokm/Advanced-SWE-Project/pull/52). [main CI #50192174837](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50192174837) passed, including backend, frontend, browser, Compose and rollback jobs. PR #50 checks passed before merge. Dokploy reported the main deployment complete and authenticated homepage, biller catalog and preview-account requests returned HTTP 200. Open [PR #53](https://github.com/zzokm/Advanced-SWE-Project/pull/53) contains activity button styling and checklist updates; it is unmerged.
+**Status snapshot:** 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) failed the Firefox accessibility check during sidebar animation. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) fixes the wordmark accessibility and waits for the animation before checking contrast. [PR CI #50198381191](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50198381191) passed backend, frontend, browser/accessibility and Compose/rollback on `1033f45`. The PR remains unmerged; a documentation-only evidence update follows.
 
 ## Keeping this checklist current
 
@@ -58,7 +58,7 @@ Owns inquiry/pay orchestration, payment lifecycle, idempotency, retries and frau
 - [x] **J-CB-01 — Idempotent payment-state update operation for TopUpNet callback (FR-14; hard case #6).** Transactional idempotent callback state application is merged in [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41); signed success, failure and duplicate integration tests pass in [main CI #50065002100](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50065002100).
 - [ ] **J-REF-01 — Payment-side refund requests (FR-27).** Persist linked requests, check ownership and eligibility, prevent duplicates and expose status. Keep Completed final; full refunds only.
 - [~] **J-INT-01 — Payment API/database integration journey/tests.** Payment persistence, idempotency, retry and callback tests are present, including TopUpNetCallbackIntegrationTest in [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41) and PaymentEventsAuditIntegrationTest in [PR #43](https://github.com/zzokm/Advanced-SWE-Project/pull/43). Confirm the payment API/database acceptance slice under U-TEST-01.
-- [x] **J-OPENAPI-01 — OpenAPI for at least 20 REST endpoints.** Springdoc is in merged [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); main has 36 method-level REST mapping annotations, above the 20-endpoint minimum. Refresh the generated specification as endpoints change.
+- [x] **J-OPENAPI-01 — OpenAPI for at least 20 REST endpoints.** Springdoc is in merged [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13); this branch has 39 method-level REST mapping annotations, above the 20-endpoint minimum. Refresh the generated specification as endpoints change.
 - [ ] **J-TDD-01 — Payment-state TDD evidence.** Show failing test → implementation → cleanup.
 - [x] **J-PAT-01 — State and Chain of Responsibility pattern notes.** Merged in [PR #13](https://github.com/zzokm/Advanced-SWE-Project/pull/13).
 
@@ -118,13 +118,13 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 
 - [ ] **UY-REF-01 — Support refund review and approval API (FR-27).** Add authorized review, approval and rejection, audit actor/reason/time, and idempotent approval integration. Test duplicate approval, rejection and unauthorized access. Yehia owns this previously unassigned task (original ID U-REF-01). See the task register for dependencies.
 
-- [~] **UY-FE-02 — Frontend follow-up.** Complete payment details from Activity with reference, biller, bill amount, fee, total, date, state, safe reason and history. Provide back navigation, clickable breadcrumbs and responsive layouts. Add full-refund request/status UI with duplicate protection, eligibility and Sonner feedback; keep live submission disabled until the refund APIs land. Test loading, empty, error, retry, duplicate and approval/rejection states on phone and desktop. Existing navigation and preview foundations are merged in PRs #33, #47 and #49; activity button styling is pending [PR #53](https://github.com/zzokm/Advanced-SWE-Project/pull/53). See UY-FE-02 in the register.
-- [ ] **UY-NOT-01 — Customer notification inbox.** Add a customer-facing inbox with a sidebar entry, unread indication, chronological messages, read/unread controls and links to the related payment where available. Handle loading, empty and failed requests, accessible announcements and responsive layouts. Integrate a customer-scoped read API and persisted read state; coordinate notification-module changes with its owner. Test customer isolation, read state and mobile/desktop navigation. See UY-NOT-01 in the register.
+- [~] **UY-FE-02 — Frontend follow-up.** Activity payment rows open a responsive detail view with reference, biller, amounts, date, state, safe reason and state history. Back navigation and breadcrumbs remain available. Preview refunds support duplicate prevention and simulated support decisions with Sonner feedback. Live refund submission stays disabled until J-REF-01, R-REF-01 and UY-REF-01 land. Implemented in [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54); see UY-FE-02 in the register for verification and remaining work.
+- [~] **UY-NOT-01 — Customer notification inbox.** [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) adds sidebar navigation, unread count, paginated customer-scoped messages, persistent read/unread actions, payment links and loading, empty and retry states. Session-protected API and browser/component tests are included. Merge and verify CI and deployment before marking complete. See UY-NOT-01 in the register.
 
 ## Scope and discussion items
 
 - [x] Schema baseline — at least 10 tables with checked-in migrations; the merged main baseline has 12 tables.
-- [x] OpenAPI inventory — Springdoc is enabled and main has 36 method-level REST mapping annotations, exceeding the 20-endpoint minimum; tracked by J-OPENAPI-01.
+- [x] OpenAPI inventory — Springdoc is enabled and this branch has 39 method-level REST mapping annotations, exceeding the 20-endpoint minimum; tracked by J-OPENAPI-01.
 - [ ] NetCo batch scope — optional under FR-15; team decision to record.
 - [ ] Discussion preparation — each member should understand and explain their own work.
 
@@ -140,7 +140,7 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 - [~] Implement FR-1–FR-26 and document decisions on Could items FR-27/28. Full-refund policy is approved under U-DEC-03; implementation remains open under R-REF-01, J-REF-01 and UY-REF-01; NetCo scope is not recorded. **IDs:** U-DEC-03, A-SUP-01.
 - [~] Keep money exact, ledger-derived and idempotent; preserve Unknown holds. Commission, retry and callback wiring are merged in PRs #28 and #41. Full-refund policy approved; implementation remains open. **IDs:** R-WAL-02, R-FEE-02, J-PAY-02.
 - [x] Document at least 20 REST endpoints in OpenAPI and deliver an asynchronous flow. Callback and broker integration are merged in PRs #41 and #43. **IDs:** J-OPENAPI-01, A-EVT-01, A-BROKER-01.
-- [~] Deliver the web frontend. PR #33 merged variant D and PRs #47, #49 and #50 verified follow-up flows. Payment details/refund UI and the customer inbox remain under UY-FE-02 and UY-NOT-01. **IDs:** UY-FE-01, UY-FE-02, UY-NOT-01.
+- [~] Deliver the web frontend. PR #33 merged variant D and PRs #47, #49 and #50 verified follow-up flows. Payment details, refund preview and customer inbox are implemented on the review branch under UY-FE-02 and UY-NOT-01; live refunds remain blocked. **IDs:** UY-FE-01, UY-FE-02, UY-NOT-01.
 
 ### Architecture, database and integration
 

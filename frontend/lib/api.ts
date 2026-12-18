@@ -68,16 +68,18 @@ export async function api<T>(
   path: string,
   payload?: object,
   key?: string,
+  previewSession = false,
 ): Promise<T> {
   const response = await fetch(
     "/api/v1" + path,
     payload === undefined
-      ? { cache: "no-store" }
+      ? { cache: "no-store", headers: previewSession ? { "X-PayLink-Preview": "true" } : undefined }
       : {
           method: "POST",
           body: JSON.stringify(payload),
           headers: {
             "Content-Type": "application/json",
+            ...(previewSession ? { "X-PayLink-Preview": "true" } : {}),
             ...(key ? { "Idempotency-Key": key } : {}),
           },
         },

@@ -2,6 +2,9 @@ const id = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 export function allowedRoute(method: string, path: string[]) {
   const [group, key, operation] = path;
   if (method === "GET") {
+    if (group === "workspace")
+      return (path.length === 2 && key === "inbox") ||
+        (path.length === 3 && key === "payments" && id.test(operation));
     if (group === "billers") return path.length === 1;
     if (group === "preview") return path.length === 2 && key === "account";
     if (group === "payments" || group === "customers")
@@ -14,6 +17,8 @@ export function allowedRoute(method: string, path: string[]) {
     );
   }
   if (method !== "POST") return false;
+  if (group === "workspace")
+    return path.length === 4 && key === "inbox" && id.test(operation) && path[3] === "read";
   if (group === "preview") return path.length === 2 && key === "reset";
   if (group === "customers")
     return (
