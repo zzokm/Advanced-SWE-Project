@@ -21,7 +21,7 @@ public class Ledger {
     private BigDecimal sum(Bucket bucket) {
         return lines.stream()
                 .filter(line -> line.bucket() == bucket)
-                .map(line -> line.direction() == Direction.CREDIT ? line.amount() : line.amount().negate())
+                .map(LedgerLine::signedAmount)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 }
