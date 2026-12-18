@@ -9,3 +9,5 @@ Validate that the public host responds over HTTPS, unauthenticated requests rece
 ### Preview reseed startup failure
 
 A redeploy can fail when the preview wallet contains payment transitions or biller calls. The startup seeder must delete those dependent rows for the dedicated preview wallet before deleting its payments, within a transaction. The regression test exercises repeat reseeding with both dependent records. Do not delete live customer data or reset the database to recover. In Dokploy, set the frontend domain to service `frontend`, port `3000`, with automatic port detection disabled. Verify the backend and frontend health checks and the public route after deploying.
+
+Accounting recovery excludes the dedicated preview wallet so synthetic payments cannot create live fee income. The incident fix was verified with the full backend test suite and Spotless. The temporary incident branch must be switched back to main after PR #52 merges.

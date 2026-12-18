@@ -1,6 +1,7 @@
 package com.paylink.payment.fees;
 
 import com.paylink.payment.port.PaymentCompletionListener;
+import com.paylink.preview.PreviewSeedService;
 import com.paylink.payment.port.PaymentRepositoryPort;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +29,7 @@ public class AccountingRecoveryJob {
     private static final Logger log = LoggerFactory.getLogger(AccountingRecoveryJob.class);
 
     private static final String MISSING_ACCOUNTING =
-            "select p.id from payments p where p.state = 'COMPLETED' and p.fee_amount > 0 and ("
+            "select p.id from payments p where p.state = 'COMPLETED' and p.fee_amount > 0 and p.wallet_id <> ? and ("
                     + "not exists (select 1 from ledger_entries l"
                     + " where l.correlation_id = cast(p.id as varchar)"
                     + " and l.entry_type = 'FEE_INCOME')"
@@ -65,7 +66,8 @@ public class AccountingRecoveryJob {
 
     /** Returns how many payments were repaired. One failing payment does not stop the others. */
     public int recover() {
-        List<UUID> ids = jdbc.queryForList(MISSING_ACCOUNTING, UUID.class, batchSize);
+        List<UUID> ids = jdbc.queryForList(
+                MISSING_ACCOUNTING, UUID.class, PreviewSeedService.PREVIEW_WALLET_ID, batchSize);
         int repaired = 0;
         for (UUID id : ids) {
             try {
