@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   Ban,
   Banknote,
+  Bell,
   Building2,
   CheckCircle2,
   ChevronRight,
@@ -52,8 +53,9 @@ import {
   type Transaction,
 } from "../lib/api";
 import { Button, Input, Label, Overlay } from "./ui";
+import { CustomerInbox, PaymentDetails, RefundSupportPreview } from "./customer-workspace";
 
-type Page = "Wallet" | "Pay bill" | "Activity" | "Verification";
+type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Refund support preview";
 type ActivityFilter = "ALL" | "PAYMENT" | "TOP_UP" | "REFUND";
 type TopUp = {
   amount: string;
@@ -75,6 +77,7 @@ const nav = [
   { page: "Pay bill", icon: Receipt },
   { page: "Activity", icon: History },
   { page: "Verification", icon: ShieldCheck },
+  { page: "Notifications", icon: Bell },
 ] as const;
 
 const REASON_EXPLANATIONS: Record<string, string> = {
@@ -221,8 +224,10 @@ function ActivityList({
   onPayBill,
   onTopUp,
   filtered,
+  onPayment,
 }: {
   rows: Transaction[];
+  onPayment: (id: string) => void;
   onPayBill?: () => void;
   onTopUp?: () => void;
   filtered?: boolean;
@@ -274,17 +279,21 @@ function ActivityList({
           const credit = row.direction === "CREDIT";
           const Icon = credit ? ArrowDownLeft : ArrowUpRight;
           return (
-            <tr key={row.id}>
+            <tr key={row.id} className={row.paymentId ? "payment-row" : undefined}
+              onClick={row.paymentId ? () => onPayment(row.paymentId!) : undefined}>
               <td>
                 <div className="entry">
                   <span className={credit ? "glyph credit" : "glyph"}>
                     <Icon size={16} />
                   </span>
                   <div>
-                    <strong>
-                      {row.reason ||
-                        row.type.toLowerCase().replaceAll("_", " ")}
-                    </strong>
+                    {row.paymentId ? (
+                      <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onPayment(row.paymentId!); }}>
+                        {row.reason || "View payment"}
+                      </button>
+                    ) : (
+                      <strong>{row.reason || row.type.toLowerCase().replaceAll("_", " ")}</strong>
+                    )}
                     <div className="entry-meta">
                       <span className="type-tag">
                         {row.type.replaceAll("_", " ")}
@@ -454,6 +463,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     [customer, setCustomer] = useState<Customer | null>(null),
     [page, setPage] = useState<Page>("Wallet"),
     [navHistory, setNavHistory] = useState<Page[]>([]);
+  const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(initialCollapsed),
     [drawer, setDrawer] = useState(false),
     [preview, setPreview] = useState(false),
@@ -569,6 +580,17 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   }, [activeAccount, historyPage, revision]);
 
   useEffect(() => {
+    let active = true;
+    const start = setTimeout(() => {
+    if (!activeAccount) { setUnread(0); return; }
+    api<{ unread: number }>("/workspace/inbox", undefined, undefined, preview)
+      .then(value => { if (active) setUnread(value.unread); })
+      .catch(() => { if (active) setUnread(0); });
+    }, 0);
+    return () => { active = false; clearTimeout(start); };
+  }, [activeAccount, preview, revision]);
+
+  useEffect(() => {
     if (page !== "Pay bill" || !activeAccount) return;
     let active = true;
     const start = setTimeout(() => {
@@ -610,6 +632,11 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
       rememberPayment(null);
     }
     pane.current?.scrollTo?.({ top: 0 });
+  }
+
+  function openPayment(id: string) {
+    setSelectedPayment(id);
+    navigate("Payment details");
   }
 
   function hasSubState() {
@@ -992,12 +1019,15 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
           title={label}
           aria-label={label}
           aria-current={page === label ? "page" : undefined}
+          disabled={label === "Notifications" && !activeAccount}
           onClick={() => navigate(label, { resetSub: true })}
         >
           <Icon size={19} />
-          <span>{label}</span>
+          <span>{label}{label === "Notifications" && unread > 0 && <small className="unread-count"> {unread}</small>}</span>
         </Button>
       ))}
+      {preview && <Button variant="ghost" aria-current={page === "Refund support preview" ? "page" : undefined}
+        onClick={() => navigate("Refund support preview")}><ShieldCheck size={19} /><span>Refund support preview</span></Button>}
     </nav>
   );
 
@@ -1101,7 +1131,13 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                 PayLink
               </button>
               <ChevronRight size={14} className="crumb-sep" />
-              {subCrumb ? (
+              {page === "Payment details" ? (
+                <>
+                  <button type="button" className="crumb-link" onClick={() => navigate("Activity")}>Activity</button>
+                  <ChevronRight size={14} className="crumb-sep" />
+                  <span className="crumb-current" aria-current="page">Payment details</span>
+                </>
+              ) : subCrumb ? (
                 <>
                   <button
                     type="button"
@@ -1159,7 +1195,10 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                     ? "Check your bill before paying from your wallet."
                     : page === "Activity"
                       ? "Review movements in your wallet."
-                      : "Request a wallet verification upgrade."}
+                      : page === "Notifications" ? "Review payment updates and manage read status."
+                        : page === "Payment details" ? "Review the payment breakdown and status history."
+                        : page === "Refund support preview" ? "Explore the support workflow with synthetic data."
+                        : "Request a wallet verification upgrade."}
               </p>
             </div>
 
@@ -1377,6 +1416,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       </div>
                     ) : (
                       <ActivityList
+                        onPayment={openPayment}
                         rows={
                           page === "Wallet"
                             ? filteredActivity.slice(0, 5)
@@ -1415,6 +1455,12 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       )}
                   </section>
                 )}
+
+                {page === "Payment details" && selectedPayment &&
+                  <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} />}
+                {page === "Notifications" &&
+                  <CustomerInbox preview={preview} onPayment={openPayment} onUnread={setUnread} />}
+                {page === "Refund support preview" && preview && <RefundSupportPreview />}
 
                 {page === "Pay bill" &&
                   (payment ? (
