@@ -1067,7 +1067,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   return (
     <div className={collapsed ? "shell collapsed" : "shell"}>
       <aside className="sidebar">
-        <div className="wordmark" aria-label="PayLink">
+        <div className="wordmark" role="img" aria-label="PayLink">
           <span className="wordmark-full">PayLink</span>
           <span className="wordmark-short" aria-hidden="true">
             PL
