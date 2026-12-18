@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-18 (Africa/Cairo). Checked main at `1943227`, including merged [PR #50](https://github.com/zzokm/Advanced-SWE-Project/pull/50), [PR #51](https://github.com/zzokm/Advanced-SWE-Project/pull/51) and [PR #52](https://github.com/zzokm/Advanced-SWE-Project/pull/52). [main CI #50192174837](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50192174837) passed, including backend, frontend, browser, Compose and rollback jobs. PR #50 checks passed before merge. Dokploy reported the main deployment complete and authenticated homepage, biller catalog and preview-account requests returned HTTP 200. No open PRs were found at the snapshot.
+**Status snapshot:** 2026-12-18 (Africa/Cairo). Checked main at `1943227`, including merged [PR #50](https://github.com/zzokm/Advanced-SWE-Project/pull/50), [PR #51](https://github.com/zzokm/Advanced-SWE-Project/pull/51) and [PR #52](https://github.com/zzokm/Advanced-SWE-Project/pull/52). [main CI #50192174837](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50192174837) passed, including backend, frontend, browser, Compose and rollback jobs. PR #50 checks passed before merge. Dokploy reported the main deployment complete and authenticated homepage, biller catalog and preview-account requests returned HTTP 200. Open [PR #53](https://github.com/zzokm/Advanced-SWE-Project/pull/53) contains activity button styling and checklist updates; it is unmerged.
 
 ## Keeping this checklist current
 
@@ -114,9 +114,12 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 - [x] **UA-DEC-04 — Admin authorization and audit convention decision (original ID U-DEC-04).** ADR-005 records team acceptance of trusted actor headers. Support and admin role enforcement is merged through [PR #30](https://github.com/zzokm/Advanced-SWE-Project/pull/30), [PR #40](https://github.com/zzokm/Advanced-SWE-Project/pull/40) and [PR #41](https://github.com/zzokm/Advanced-SWE-Project/pull/41). Headers provide attribution and role checks, not authenticated identity. See U-DEC-04 in the task register.
 - [x] **UA-REPORT-01 — Coordinate demo, final tag and upload readiness (original ID U-REPORT-01).** Andrew's Phase 2 report contribution is recorded in [andrew-phase-2-contribution.md](../docs/report/andrew-phase-2-contribution.md); Joy owns assembling the final report, demo, tag and upload. See U-REPORT-01 in the task register.
 
-## Yehia — adopted support work
+## Yehia — frontend and biller follow-up
 
 - [ ] **UY-REF-01 — Support refund review and approval API (FR-27).** Add authorized review, approval and rejection, audit actor/reason/time, and idempotent approval integration. Test duplicate approval, rejection and unauthorized access. Yehia owns this previously unassigned task (original ID U-REF-01). See the task register for dependencies.
+
+- [~] **UY-FE-02 — Frontend follow-up.** Complete payment details from Activity with reference, biller, bill amount, fee, total, date, state, safe reason and history. Provide back navigation, clickable breadcrumbs and responsive layouts. Add full-refund request/status UI with duplicate protection, eligibility and Sonner feedback; keep live submission disabled until the refund APIs land. Test loading, empty, error, retry, duplicate and approval/rejection states on phone and desktop. Existing navigation and preview foundations are merged in PRs #33, #47 and #49; activity button styling is pending [PR #53](https://github.com/zzokm/Advanced-SWE-Project/pull/53). See UY-FE-02 in the register.
+- [ ] **UY-NOT-01 — Customer notification inbox.** Add a customer-facing inbox with a sidebar entry, unread indication, chronological messages, read/unread controls and links to the related payment where available. Handle loading, empty and failed requests, accessible announcements and responsive layouts. Integrate a customer-scoped read API and persisted read state; coordinate notification-module changes with its owner. Test customer isolation, read state and mobile/desktop navigation. See UY-NOT-01 in the register.
 
 ## Scope and discussion items
 
@@ -137,7 +140,7 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 - [~] Implement FR-1–FR-26 and document decisions on Could items FR-27/28. Full-refund policy is approved under U-DEC-03; implementation remains open under R-REF-01, J-REF-01 and UY-REF-01; NetCo scope is not recorded. **IDs:** U-DEC-03, A-SUP-01.
 - [~] Keep money exact, ledger-derived and idempotent; preserve Unknown holds. Commission, retry and callback wiring are merged in PRs #28 and #41. Full-refund policy approved; implementation remains open. **IDs:** R-WAL-02, R-FEE-02, J-PAY-02.
 - [x] Document at least 20 REST endpoints in OpenAPI and deliver an asynchronous flow. Callback and broker integration are merged in PRs #41 and #43. **IDs:** J-OPENAPI-01, A-EVT-01, A-BROKER-01.
-- [x] Deliver the web frontend. PR #33 merged the approved variant D; browser checks pass on main. **ID:** UY-FE-01.
+- [~] Deliver the web frontend. PR #33 merged variant D and PRs #47, #49 and #50 verified follow-up flows. Payment details/refund UI and the customer inbox remain under UY-FE-02 and UY-NOT-01. **IDs:** UY-FE-01, UY-FE-02, UY-NOT-01.
 
 ### Architecture, database and integration
 
@@ -145,6 +148,7 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 - [x] Have at least 10 relational tables with checked-in migrations.
 - [x] Provide ADRs for architecture, communication and data ownership. ADR-005 records trusted header role checks and their authentication limitation.
 - [~] Include the one-page performance, availability and modifiability analysis. docs/design/quality-analysis.md exists; update measured performance after U-PERF-01. **IDs:** UJ-REPORT-01, UA-REPORT-01.
+- [~] Document the ElectroCo v2 change request with the exact changed-file inventory and demonstrate the integration/configuration boundary. The mock contract and file list exist in docs/biller-contract-proposals.md; verify the final report against the actual diff. **IDs:** Y-ELE-02, UJ-REPORT-01.
 - [x] Run Notifications and Reconciliation through the broker in Compose. Payment lifecycle events and real reconciliation lookup are merged in PRs #42 and #43. **IDs:** A-EVT-01, A-BROKER-01, A-NOT-01, A-REC-01.
 - [x] ElectroCo v2 integration, mock, configuration and contract tests merged in PR #46. See docs/biller-contract-proposals.md for changed files. Project mock approval is recorded under UY-DEC-01; external provider specifications are unverified. **IDs:** UY-DEC-01, Y-ELE-02.
 - [x] Provide Compose application, frontend, database, broker and biller mocks. Main CI passed the stack journey.
@@ -157,7 +161,7 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 - [x] Build, lint, test and report the 70% coverage gate. PR #42 added JaCoCo and artifacts; main CI passed. **ID:** UA-CI-01.
 - [x] Document and verify Compose deployment, health check and rollback in CI. PR #32 merged the runbook and rehearsal; PR #34 prepared Dokploy. Main CI passed application and frontend rollback rehearsals. **ID:** UY-DEP-01.
 - [~] Demonstrate outage isolation and 100 payments/sec for one minute. Y-RES-01 is merged and passes CI. The load result remains outstanding under UJ-PERF-01.
-- [~] Main is green at handoff. [main CI #50192174837](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50192174837) was running at the snapshot. Final reviewed tag and handoff remain outstanding. **IDs:** UJ-REPORT-01, UR-CLEAN-01.
+- [~] Main is green at handoff. [main CI #50192174837](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50192174837) passed on `1943227`. Final reviewed tag and handoff remain outstanding. **IDs:** UJ-REPORT-01, UR-CLEAN-01.
 
 ### Patterns and written evidence
 
@@ -165,7 +169,10 @@ These gates require merged-main and final-tag evidence. The [task register](PayL
 - [~] Check each pattern note for problem, before-code, AI answer, critique and final code before report assembly.
 - [~] Keep the prompt log complete and cross-reference AI critiques in the final report.
 - [~] README includes startup and sample journey. An independent clean-clone run remains under UR-CLEAN-01.
-- [ ] Complete local-vs-two-cloud deployment comparison, report of at most 15 pages, eight-minute demo and upload readiness. **IDs:** UJ-REPORT-01, UA-REPORT-01.
+- [ ] Complete the one-page local-versus-two-cloud deployment comparison covering cost, scaling and risk. **ID:** UJ-REPORT-01.
+- [~] Assemble the final report PDF within 15 pages, including architecture, patterns, test/coverage results, pipeline, ElectroCo v2 change inventory and AI lessons with prompt-log counts. The Markdown report is a draft. **ID:** UJ-REPORT-01.
+- [~] Verify at least five new prompt-log entries and five rejected or corrected AI suggestions with reasons, and cite the evidence in the report. The log exists; final counts and cross-references need review. **ID:** UJ-REPORT-01.
+- [ ] Record the eight-minute demo of a mock payment, failed-payment refund and deployment pipeline; create the final tag and confirm upload readiness. **IDs:** UJ-REPORT-01, UA-REPORT-01, UR-CLEAN-01.
 
 ## Final acceptance criteria
 
