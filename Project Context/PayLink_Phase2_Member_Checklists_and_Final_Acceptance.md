@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) passed backend, frontend and Compose but failed the Firefox accessibility check during the sidebar animation. The review branch waits for the wordmark transition before checking contrast. Customer workspace changes are unmerged; use the PR and its CI for current evidence.
+**Status snapshot:** 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) passed backend, frontend and Compose but failed the Firefox accessibility check during the sidebar animation. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) waits for the wordmark transition before checking contrast. Customer workspace changes are unmerged; use the PR and its CI for current evidence.
 
 ## Keeping this checklist current
 
@@ -118,8 +118,8 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 
 - [ ] **UY-REF-01 — Support refund review and approval API (FR-27).** Add authorized review, approval and rejection, audit actor/reason/time, and idempotent approval integration. Test duplicate approval, rejection and unauthorized access. Yehia owns this previously unassigned task (original ID U-REF-01). See the task register for dependencies.
 
-- [~] **UY-FE-02 — Frontend follow-up.** Activity payment rows open a responsive detail view with reference, biller, amounts, date, state, safe reason and state history. Back navigation and breadcrumbs remain available. Preview refunds support duplicate prevention and simulated support decisions with Sonner feedback. Live refund submission stays disabled until J-REF-01, R-REF-01 and UY-REF-01 land. Implemented on the customer activity/inbox branch; see UY-FE-02 in the register for verification and remaining work.
-- [~] **UY-NOT-01 — Customer notification inbox.** The branch adds sidebar navigation, unread count, paginated customer-scoped messages, persistent read/unread actions, payment links and loading, empty and retry states. Session-protected API and browser/component tests are included. Merge and verify CI and deployment before marking complete. See UY-NOT-01 in the register.
+- [~] **UY-FE-02 — Frontend follow-up.** Activity payment rows open a responsive detail view with reference, biller, amounts, date, state, safe reason and state history. Back navigation and breadcrumbs remain available. Preview refunds support duplicate prevention and simulated support decisions with Sonner feedback. Live refund submission stays disabled until J-REF-01, R-REF-01 and UY-REF-01 land. Implemented in [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54); see UY-FE-02 in the register for verification and remaining work.
+- [~] **UY-NOT-01 — Customer notification inbox.** [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) adds sidebar navigation, unread count, paginated customer-scoped messages, persistent read/unread actions, payment links and loading, empty and retry states. Session-protected API and browser/component tests are included. Merge and verify CI and deployment before marking complete. See UY-NOT-01 in the register.
 
 ## Scope and discussion items
 

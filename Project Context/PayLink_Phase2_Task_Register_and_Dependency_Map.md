@@ -1,6 +1,6 @@
 # Phase 2 Task Register and Dependency Map
 
-Status snapshot: 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) passed backend, frontend and Compose but failed the Firefox accessibility check during the sidebar animation. The review branch waits for the wordmark transition before checking contrast. Customer workspace changes are unmerged; use the PR and its CI for current evidence.
+Status snapshot: 2026-12-18 (Africa/Cairo). Main `e0afe5e` includes PR #53. [Main CI #50195279339](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50195279339) passed backend, frontend and Compose but failed the Firefox accessibility check during the sidebar animation. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) waits for the wordmark transition before checking contrast. Customer workspace changes are unmerged; use the PR and its CI for current evidence.
 
 Every task states its direct prerequisites and the tasks it enables. “None identified” means no explicit dependency is recorded, not that the item is optional. [x] means complete and evidenced on merged `main`; [~] means partial, in an open PR, or awaiting review/decision; [ ] means outstanding.
 
@@ -88,8 +88,8 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 | ID | Deliverable | State / current owner | Blocked by | Blocks |
 |---|---|---|---|---|
 | UY-REF-01 | Support refund review and approval API (FR-27) | [ ] Yehia owns implementation (original ID U-REF-01). Provide authorized review, approve and reject operations for full refund requests. Record actor, reason and timestamp in audit; approval must invoke the idempotent wallet credit and persist the outcome. Test duplicate approval, rejection and unauthorized access. Use ADR-005 role conventions. | U-DEC-03, J-REF-01, R-REF-01, A-AUD-01 | Final refund journey, support acceptance, UY-FE-02 |
-| UY-FE-02 | Frontend follow-up: payment details and refund experience | [~] Yehia: Activity payment rows open details with reference, biller, bill, fee, total, date, status, safe reason and state history. Back navigation and breadcrumbs are retained. Preview requests prevent duplicates and support simulated approval/rejection; live submission is disabled. Component and desktop/phone browser tests cover navigation and preview behavior. Branch verification and merge remain pending. | J-REF-01, R-REF-01 and UY-REF-01 for live refund integration only | Final frontend and refund acceptance, U-REPORT-01 |
-| UY-NOT-01 | Customer notification inbox | [~] Yehia: branch adds customer-scoped session-protected inbox, unread count, paginated messages, persisted read/unread, payment links, sidebar navigation and loading/empty/error recovery. API isolation, component and browser tests added. Await review, CI and merge. Existing SMS/push delivery remains under A-NOT-01. | A-NOT-01 (merged); review and CI for this branch | U-REPORT-01, final frontend acceptance |
+| UY-FE-02 | Frontend follow-up: payment details and refund experience | [~] Yehia: Activity payment rows open details with reference, biller, bill, fee, total, date, status, safe reason and state history. Back navigation and breadcrumbs are retained. Preview requests prevent duplicates and support simulated approval/rejection; live submission is disabled. Component and desktop/phone browser tests cover navigation and preview behavior. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) review and merge remain pending. | J-REF-01, R-REF-01 and UY-REF-01 for live refund integration only | Final frontend and refund acceptance, U-REPORT-01 |
+| UY-NOT-01 | Customer notification inbox | [~] Yehia: [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) adds customer-scoped session-protected inbox, unread count, paginated messages, persisted read/unread, payment links, sidebar navigation and loading/empty/error recovery. API isolation, component and browser tests added. Await [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) CI, review and merge. Existing SMS/push delivery remains under A-NOT-01. | A-NOT-01 (merged); review and CI for this branch | U-REPORT-01, final frontend acceptance |
 
 ## Formerly unassigned tasks (stable U IDs)
 
@@ -109,6 +109,6 @@ Every task states its direct prerequisites and the tasks it enables. “None ide
 
 ## Current pull-request status
 
-Main at the start of this work was `e0afe5e`, including merged PR #53. The customer workspace implementation is on a separate review branch; merge and CI evidence must be recorded before marking the affected tasks complete.
+Main at the start of this work was `e0afe5e`, including merged PR #53. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) contains the customer workspace implementation; merge and CI evidence must be recorded before marking the affected tasks complete.
 
 An item requiring a team decision or independent evidence remains open until that evidence is recorded. UY-FE-02 and UY-NOT-01 are assigned to Yehia and are tracked above.
