@@ -75,6 +75,8 @@ class BillerAdministrationServiceIntegrationTest {
                         billerResponse.getResponse().getContentAsString(), BillerAdminView.class);
         mvc.perform(
                         put("/api/v1/admin/billers/{billerId}", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Rename biller")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -143,11 +145,15 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         delete("/api/v1/admin/services/{serviceId}", service.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Service retired"))
                 .andExpect(status().isNoContent());
         mvc.perform(
                         delete("/api/v1/admin/billers/{billerId}", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Biller retired"))
                 .andExpect(status().isNoContent());
@@ -161,12 +167,16 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         post("/api/v1/admin/billers/{billerId}/enable", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Biller restored"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
         mvc.perform(
                         post("/api/v1/admin/services/{serviceId}/enable", service.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Service restored"))
                 .andExpect(status().isOk())
@@ -206,6 +216,8 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Invalid range")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -227,6 +239,8 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Invalid field validator")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -274,6 +288,8 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Reject duplicate fields")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -322,6 +338,8 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Unsupported service type")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -360,6 +378,8 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         put("/api/v1/admin/services/{serviceId}", firstService.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Unsupported type on update")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -375,6 +395,8 @@ class BillerAdministrationServiceIntegrationTest {
 
         mvc.perform(
                         post("/api/v1/admin/billers/{billerId}/services", biller.id())
+                                .header("X-Actor-Id", "support-7")
+                                .header("X-Actor-Role", "ADMIN")
                                 .header("X-Admin-Id", "support-7")
                                 .header("X-Reason", "Duplicate service name")
                                 .contentType(MediaType.APPLICATION_JSON)

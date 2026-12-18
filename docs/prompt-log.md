@@ -114,3 +114,5 @@
 | 2026-12-18 | Yehia | Biller verification | Codex | Finish the remaining biller and frontend verification tasks in a draft PR. | Added CI-only signed ElectroCo v2 and TopUpNet callback browser verification, mock contract tests and refreshed task evidence. | Pending CI and external ratification. |
 
 | 2026-12-18 | Yehia | Deployment configuration | Codex | Configure Dokploy biller signing and callback secrets and document the changes. | Generated separate secrets in Dokploy, enabled v2 and redeployed. Public routing returned 404 and remains unverified. | Accepted for review; routing requires investigation. |
+
+| 2026-12-18 | Yehia Elzokm | CI repair | ChatGPT / GPT-6 | Fix main CI and rebase PR 50 before merging. | Rebased onto main, preserved both sets of documentation and updated biller admin integration requests to supply the required ADMIN actor headers. | Fixed: verification pending CI with PostgreSQL. |
