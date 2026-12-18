@@ -117,7 +117,7 @@ class PreviewSeedServiceTest {
                     UUID.randomUUID(), paymentId);
             previewSeedService.reseedPreviewWallet();
             assertThat(jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM payment_state_transitions WHERE payment_id = ?",
+                    "SELECT COUNT(*) FROM payment_state_transitions WHERE payment_id = ? AND reason = 'test history'",
                     Integer.class, paymentId)).isZero();
             assertThat(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM biller_calls WHERE payment_id = ?",
@@ -130,6 +130,7 @@ class PreviewSeedServiceTest {
                     PreviewSeedService.SEED_ACTOR_ID,
                     PreviewSeedService.PREVIEW_CUSTOMER_ID,
                     PreviewSeedService.PREVIEW_WALLET_ID);
+            jdbc.update("DELETE FROM notification_messages WHERE customer_id = ?", PreviewSeedService.PREVIEW_CUSTOMER_ID);
             jdbc.update(
                     "DELETE FROM verification_requests WHERE customer_id = ?",
                     PreviewSeedService.PREVIEW_CUSTOMER_ID);

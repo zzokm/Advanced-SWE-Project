@@ -13,6 +13,14 @@ public interface NotificationMessageRepository
     boolean existsByPaymentIdAndEventNameAndChannel(
             UUID paymentId, String eventName, NotificationChannel channel);
 
+    org.springframework.data.domain.Page<NotificationMessageEntity> findByCustomerIdAndChannelOrderByCreatedAtDesc(
+            UUID customerId, NotificationChannel channel, org.springframework.data.domain.Pageable pageable);
+
+    long countByCustomerIdAndChannelAndReadAtIsNull(UUID customerId, NotificationChannel channel);
+
+    java.util.Optional<NotificationMessageEntity> findByIdAndCustomerIdAndChannel(
+            UUID id, UUID customerId, NotificationChannel channel);
+
     List<NotificationMessageEntity> findByPaymentId(UUID paymentId);
 
     List<NotificationMessageEntity> findByPaymentIdAndEventNameAndStatus(

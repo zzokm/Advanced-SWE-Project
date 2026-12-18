@@ -1,0 +1,116 @@
+package com.paylink.notifications.inbox;
+
+import com.paylink.biller.catalog.BillerCatalogService;
+import com.paylink.notifications.domain.NotificationChannel;
+import com.paylink.notifications.persistence.NotificationMessageEntity;
+import com.paylink.notifications.persistence.NotificationMessageRepository;
+import com.paylink.payment.domain.Payment;
+import com.paylink.payment.persistence.PaymentTransitionRepository;
+import com.paylink.payment.port.PaymentRepositoryPort;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@Tag(name = "Customer workspace")
+@SecurityScheme(name = "workspaceBearer", type = SecuritySchemeType.HTTP, scheme = "bearer")
+@SecurityRequirement(name = "workspaceBearer")
+@RequestMapping("/api/v1/workspace")
+public class CustomerWorkspaceController {
+    private final WorkspaceSessions sessions;
+    private final NotificationMessageRepository messages;
+    private final PaymentRepositoryPort payments;
+    private final PaymentTransitionRepository transitions;
+    private final BillerCatalogService catalog;
+
+    public CustomerWorkspaceController(WorkspaceSessions sessions, NotificationMessageRepository messages,
+            PaymentRepositoryPort payments, PaymentTransitionRepository transitions, BillerCatalogService catalog) {
+        this.sessions = sessions;
+        this.messages = messages;
+        this.payments = payments;
+        this.transitions = transitions;
+        this.catalog = catalog;
+    }
+
+    public record InboxItem(UUID id, UUID paymentId, String eventName, String body,
+            String status, Instant createdAt, Instant readAt) {}
+    public record Inbox(List<InboxItem> items, long unread, boolean hasMore) {}
+    public record ReadState(@NotNull Boolean read) {}
+    public record Step(String state, OffsetDateTime at) {}
+    public record Details(UUID paymentId, String reference, String biller, BigDecimal billAmount,
+            BigDecimal feeAmount, BigDecimal totalAmount, String status, String failureCode,
+            String failureReason, OffsetDateTime createdAt, List<Step> history) {}
+
+    @Operation(summary = "List the current customer notification inbox", description = "Returns 20 push messages per page and the total unread count.")
+    @GetMapping("/inbox")
+    @Transactional(readOnly = true)
+    public Inbox inbox(@RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestParam(defaultValue = "0") int page) {
+        UUID customer = sessions.customer(authorization);
+        if (page < 0 || page > 10000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var result = messages.findByCustomerIdAndChannelOrderByCreatedAtDesc(
+                customer, NotificationChannel.PUSH, PageRequest.of(page, 20));
+        return new Inbox(result.getContent().stream().map(CustomerWorkspaceController::item).toList(),
+                messages.countByCustomerIdAndChannelAndReadAtIsNull(customer, NotificationChannel.PUSH),
+                result.hasNext());
+    }
+
+    @Operation(summary = "Set a customer notification read state")
+    @PostMapping("/inbox/{id}/read")
+    @Transactional
+    public InboxItem read(@RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable UUID id, @Valid @RequestBody ReadState state) {
+        UUID customer = sessions.customer(authorization);
+        var message = messages.findByIdAndCustomerIdAndChannel(id, customer, NotificationChannel.PUSH)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        message.setReadAt(state.read() ? Instant.now() : null);
+        return item(message);
+    }
+
+    @Operation(summary = "Get a customer payment breakdown and state history")
+    @GetMapping("/payments/{id}")
+    @Transactional(readOnly = true)
+    public Details payment(@RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable UUID id) {
+        UUID customer = sessions.customer(authorization);
+        Payment p = payments.findById(id).filter(value -> value.getCustomerId().equals(customer))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var history = transitions.findByPaymentIdOrderByOccurredAtAsc(id);
+        String code = p.getFailureCode();
+        if (code == null && p.getStatus().name().equals("REJECTED")) {
+            code = history.stream().map(t -> t.getReason())
+                    .filter("INSUFFICIENT_FUNDS"::equals).findFirst().orElse(null);
+        }
+        String reason = code == null ? null : switch (code) {
+            case "BILLER_REFUSED" -> "The biller declined this payment.";
+            case "BILLER_TIMEOUT" -> "The biller has not confirmed this payment yet.";
+            case "BILLER_ERROR", "INVALID_BILLER_RESPONSE" -> "The biller response could not be confirmed.";
+            case "INSUFFICIENT_FUNDS" -> "Your available balance was insufficient.";
+            case "DAILY_LIMIT_EXCEEDED" -> "This payment exceeded your daily limit.";
+            default -> "The payment could not be completed. Check its status before trying again.";
+        };
+        return new Details(p.getId(), p.getReference(), catalog.findNameById(p.getBillerId()).orElse("Biller"),
+                p.getBillAmount(), p.getFeeAmount(), p.getTotalAmount(), p.getStatus().name(), code, reason,
+                p.getCreatedAt(), history.stream()
+                        .map(t -> new Step(t.getToState().name(), t.getOccurredAt())).toList());
+    }
+
+    private static InboxItem item(NotificationMessageEntity message) {
+        return new InboxItem(message.getId(), message.getPaymentId(), message.getEventName(),
+                message.getBody(), message.getStatus().name(), message.getCreatedAt(), message.getReadAt());
+    }
+}
