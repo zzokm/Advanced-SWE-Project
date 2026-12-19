@@ -220,8 +220,83 @@ function StatusIcon({ status }: { status: string }) {
   }
 }
 
+type PaymentSummary = {
+  paymentId: string;
+  reference: string;
+  biller: string;
+  status: string;
+};
+
+const ledgerPriority = (type: string) =>
+  type === "HOLD_CAPTURED"
+    ? 3
+    : type === "HOLD_RELEASED"
+      ? 2
+      : type === "HOLD_CREATED"
+        ? 1
+        : 0;
+
+function groupActivityRows(rows: Transaction[]): Transaction[] {
+  const result: Transaction[] = [];
+  const paymentIndex = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.paymentId || row.type === "REFUND") {
+      result.push(row);
+      continue;
+    }
+    const existingIdx = paymentIndex.get(row.paymentId);
+    if (existingIdx === undefined) {
+      paymentIndex.set(row.paymentId, result.length);
+      result.push(row);
+      continue;
+    }
+    const existing = result[existingIdx];
+    const replace = ledgerPriority(row.type) > ledgerPriority(existing.type);
+    const latestAt =
+      new Date(row.createdAt).getTime() > new Date(existing.createdAt).getTime()
+        ? row.createdAt
+        : existing.createdAt;
+    result[existingIdx] = replace
+      ? { ...row, createdAt: latestAt }
+      : { ...existing, createdAt: latestAt };
+  }
+  return result;
+}
+
+function activityTitle(row: Transaction, detail?: PaymentSummary): string {
+  if (row.type === "TOP_UP") return "Wallet top-up";
+  if (row.type === "REFUND") {
+    return detail?.biller && detail?.reference
+      ? `Refund — ${detail.biller} (${detail.reference})`
+      : row.reason || "Refund of completed payment";
+  }
+  if (row.paymentId && detail?.biller && detail?.reference) {
+    return `${detail.biller} payment — ${detail.reference}`;
+  }
+  if (row.paymentId) {
+    return row.reason || "Bill payment";
+  }
+  return row.reason || row.type.toLowerCase().replaceAll("_", " ");
+}
+
+function activityStatusLabel(row: Transaction, detail?: PaymentSummary): string {
+  if (row.type === "TOP_UP") return "Completed";
+  if (row.type === "REFUND") return "Refunded";
+  if (detail?.status) {
+    if (["FUNDS_HELD", "SENT_TO_BILLER", "INITIATED"].includes(detail.status)) {
+      return "Pending";
+    }
+    return statusLabel(detail.status);
+  }
+  if (row.type === "HOLD_CAPTURED") return "Completed";
+  if (row.type === "HOLD_RELEASED") return "Released";
+  if (row.type === "HOLD_CREATED") return "Funds held";
+  return statusLabel(row.type);
+}
+
 function ActivityList({
   rows,
+  paymentMeta,
   onPayBill,
   onTopUp,
   filtered,
@@ -229,6 +304,7 @@ function ActivityList({
   onTopUpDetails,
 }: {
   rows: Transaction[];
+  paymentMeta?: Record<string, PaymentSummary>;
   onPayment: (id: string, refund?: boolean) => void;
   onTopUpDetails: (row: Transaction) => void;
   onPayBill?: () => void;
@@ -281,6 +357,9 @@ function ActivityList({
         {rows.map((row) => {
           const credit = row.direction === "CREDIT";
           const Icon = credit ? ArrowDownLeft : ArrowUpRight;
+          const detail = row.paymentId ? paymentMeta?.[row.paymentId] : undefined;
+          const title = activityTitle(row, detail);
+          const tag = activityStatusLabel(row, detail);
           return (
             <tr key={row.id} className={row.paymentId || row.type === "TOP_UP" ? "payment-row" : undefined}
               onClick={row.paymentId ? () => onPayment(row.paymentId!, row.type === "REFUND") : row.type === "TOP_UP" ? () => onTopUpDetails(row) : undefined}>
@@ -292,19 +371,17 @@ function ActivityList({
                   <div>
                     {row.paymentId ? (
                       <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onPayment(row.paymentId!, row.type === "REFUND"); }}>
-                        {row.reason || "View payment"}
+                        {title}
                       </button>
                     ) : row.type === "TOP_UP" ? (
                       <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onTopUpDetails(row); }}>
-                        Wallet top-up
+                        {title}
                       </button>
                     ) : (
-                      <strong>{row.reason || row.type.toLowerCase().replaceAll("_", " ")}</strong>
+                      <strong>{title}</strong>
                     )}
                     <div className="entry-meta">
-                      <span className="type-tag">
-                        {row.type.replaceAll("_", " ")}
-                      </span>
+                      <span className="type-tag">{tag}</span>
                       <small>{date.format(new Date(row.createdAt))}</small>
                     </div>
                   </div>
@@ -520,6 +597,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   const [verificationRefresh, setVerificationRefresh] = useState(0);
   const seenNotificationIds = useRef<Set<string> | null>(null);
   const lastCustomerId = useRef<string | null>(null);
+  const [paymentMeta, setPaymentMeta] = useState<Record<string, PaymentSummary>>({});
+  const fetchedMeta = useRef<Set<string>>(new Set());
   const lock = useRef(false),
     pane = useRef<HTMLElement>(null);
   const historyLoadedKey = useRef<string | null>(null);
@@ -743,6 +822,40 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
       .catch(() => {});
     return () => { active = false; };
   }, [activeAccount, page, preview, revision, verificationRefresh]);
+
+  useEffect(() => {
+    if (!activeAccount) return;
+    const ids = Array.from(
+      new Set(
+        rows
+          .map((r) => r.paymentId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const toFetch = ids.filter((id) => {
+      const existing = paymentMeta[id];
+      if (!existing) return !fetchedMeta.current.has(id);
+      return ["INITIATED", "FUNDS_HELD", "SENT_TO_BILLER", "UNKNOWN"].includes(
+        existing.status,
+      );
+    });
+    if (!toFetch.length) return;
+    let active = true;
+    for (const id of toFetch) {
+      fetchedMeta.current.add(id);
+      api<PaymentSummary>(`/workspace/payments/${id}`, undefined, undefined, preview)
+        .then((detail) => {
+          if (!active) return;
+          setPaymentMeta((prev) => ({ ...prev, [id]: detail }));
+        })
+        .catch(() => {
+          fetchedMeta.current.delete(id);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [activeAccount, preview, rows, paymentMeta, revision]);
 
   useEffect(() => {
     if (!activeAccount) return;
@@ -1240,7 +1353,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   );
 
   const displaying = balance;
-  const activityRows = rows;
+  const activityRows = groupActivityRows(rows);
   const filteredActivity =
     activityFilter === "ALL"
       ? activityRows
@@ -1671,6 +1784,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       <ActivityList
                         onTopUpDetails={openTopUp}
                         onPayment={openPayment}
+                        paymentMeta={paymentMeta}
                         rows={
                           page === "Wallet"
                             ? filteredActivity.slice(0, 5)

@@ -536,7 +536,7 @@ test("activity details and customer inbox support read state and payment navigat
     await page.getByRole("button", { name, exact: true }).click();
   };
   await navigate("Activity");
-  await page.getByRole("button", { name: "Electricity payment" }).click();
+  await page.getByRole("button", { name: "ElectroCo payment — PAY-DETAIL" }).click();
   await expect(page.getByText("PAY-DETAIL")).toBeVisible();
   await page.getByLabel("Reason for full refund").fill("Duplicate");
   await page.getByRole("button", { name: "Request refund" }).click();
