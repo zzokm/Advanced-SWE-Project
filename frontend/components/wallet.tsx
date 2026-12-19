@@ -266,11 +266,11 @@ function groupActivityRows(rows: Transaction[]): Transaction[] {
 function activityTitle(row: Transaction, detail?: PaymentSummary): string {
   if (row.type === "TOP_UP") return "Wallet top-up";
   if (row.type === "REFUND") {
-    return detail
+    return detail?.biller && detail?.reference
       ? `Refund — ${detail.biller} (${detail.reference})`
       : row.reason || "Refund of completed payment";
   }
-  if (row.paymentId && detail) {
+  if (row.paymentId && detail?.biller && detail?.reference) {
     return `${detail.biller} payment — ${detail.reference}`;
   }
   if (row.paymentId) {
