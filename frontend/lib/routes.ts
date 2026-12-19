@@ -31,6 +31,7 @@ export function allowedRoute(method: string, path: string[]) {
   if (group === "customers")
     return (
       path.length === 1 ||
+      (path.length === 2 && key === "sign-in") ||
       (path.length === 3 &&
         id.test(key) &&
         operation === "verification-requests")

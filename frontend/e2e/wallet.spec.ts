@@ -247,7 +247,7 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
   await expect(page.locator(".preview-banner")).toHaveCount(0);
   await expect(page.getByText("25,793.75 EGP")).toBeVisible();
   expect(
-    await page.evaluate(() => sessionStorage.getItem("paylink-wallet")),
+    await page.evaluate(() => localStorage.getItem("paylink-wallet")),
   ).toBeNull();
   await page.getByRole("button", { name: "Toggle light or dark mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

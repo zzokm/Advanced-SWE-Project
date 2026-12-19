@@ -64,4 +64,23 @@ class CustomerServiceTest {
         assertThatThrownBy(() -> service.register("Sara Ali", "01012345678", "not-an-email"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void signInFindsCustomerByPhoneOrEmailIgnoreCase() {
+        RegisteredCustomer created = service.register("Sara Ali", "01012345678", "sara@example.com");
+
+        CustomerView byPhone = service.findByIdentifier(" 01012345678 ");
+        CustomerView byEmail = service.findByIdentifier("SARA@example.com");
+
+        assertThat(byPhone.id()).isEqualTo(created.customerId());
+        assertThat(byPhone.walletId()).isEqualTo(created.walletId());
+        assertThat(byEmail.id()).isEqualTo(created.customerId());
+        assertThat(byEmail.walletId()).isEqualTo(created.walletId());
+    }
+
+    @Test
+    void signInWithUnknownIdentifierThrowsNotFound() {
+        assertThatThrownBy(() -> service.findByIdentifier("01099999999"))
+                .isInstanceOf(CustomerNotFoundException.class);
+    }
 }

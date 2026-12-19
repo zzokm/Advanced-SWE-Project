@@ -73,4 +73,41 @@ class CustomerControllerTest {
                                 .content("{\"phone\":\"01012345678\"}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void signInReturns200WithWalletIdsAndSessionHeader() throws Exception {
+        UUID customerId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        when(customers.findByIdentifier("sara@example.com"))
+                .thenReturn(
+                        new com.paylink.accounts.service.CustomerView(
+                                customerId, "Sara Ali", "01012345678", "sara@example.com", "BASIC", walletId));
+        when(sessions.issue(customerId)).thenReturn("session-token");
+
+        mvc.perform(
+                        post("/api/v1/customers/sign-in")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"identifier\":\"sara@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                                .string("X-PayLink-Session", "session-token"))
+                .andExpect(jsonPath("$.customerId").value(customerId.toString()))
+                .andExpect(jsonPath("$.walletId").value(walletId.toString()))
+                .andExpect(jsonPath("$.verificationLevel").value("BASIC"));
+    }
+
+    @Test
+    void signInWithUnknownIdentifierReturns404() throws Exception {
+        when(customers.findByIdentifier("01099999999"))
+                .thenThrow(
+                        new com.paylink.accounts.service.CustomerNotFoundException(
+                                "No wallet found for that email or phone number", true));
+
+        mvc.perform(
+                        post("/api/v1/customers/sign-in")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"identifier\":\"01099999999\"}"))
+                .andExpect(status().isNotFound());
+    }
 }

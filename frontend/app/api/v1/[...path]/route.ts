@@ -59,7 +59,7 @@ async function forward(request: Request, { params }: Context) {
     });
     const token = response.headers.get("x-paylink-session");
     if (response.ok && token &&
-        ((request.method === "POST" && path.length === 1 && path[0] === "customers") ||
+        ((request.method === "POST" && path[0] === "customers" && (path.length === 1 || (path.length === 2 && path[1] === "sign-in"))) ||
          (request.method === "GET" && path.join("/") === "preview/account"))) {
       outgoing.cookies.set(path[0] === "preview" ? "paylink_preview_session" : "paylink_session", token, {
         httpOnly: true, sameSite: "strict", path: "/", maxAge: 30 * 24 * 60 * 60,
