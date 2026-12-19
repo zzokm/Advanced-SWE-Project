@@ -8,6 +8,12 @@ The system must be correct with money (no double charges, no negative balances),
 
 **Deadlines:** Phase 1 on Wed 25 Nov (30 pts), Phase 2 on Fri 18 Dec (60 pts), individual discussion from Sat 19 Dec (10 pts).
 
+## Live Demo
+
+- **URL:** [https://paylink.yehia.dev](https://paylink.yehia.dev)
+- **Username:** `paylink`
+- **Password:** `Paylink1234`
+
 ## Run Locally
 
 Requirements: Docker Desktop (with Compose). Nothing else needs to be installed.
