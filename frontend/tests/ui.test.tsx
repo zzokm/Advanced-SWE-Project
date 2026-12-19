@@ -85,7 +85,7 @@ it("supports persistent preview mode isolated from main wallet, back button, and
 
   expect(document.querySelector(".preview-banner")).toBeNull();
   expect(await screen.findByText("25,793.75 EGP")).toBeTruthy();
-  expect(sessionStorage.getItem("paylink-wallet")).toBeNull();
+  expect(localStorage.getItem("paylink-wallet")).toBeNull();
 
   await user.click(screen.getByRole("button", { name: /^Activity$/ }));
   expect(

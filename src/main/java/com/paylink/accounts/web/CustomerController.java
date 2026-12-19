@@ -38,6 +38,20 @@ public class CustomerController {
                 registered.customerId(), registered.walletId(), registered.verificationLevel());
     }
 
+    public record SignInRequest(@jakarta.validation.constraints.NotBlank String identifier) {}
+
+    @PostMapping("/sign-in")
+    public RegisterCustomerResponse signIn(
+            @Valid @RequestBody SignInRequest request, HttpServletResponse response) {
+        CustomerView view = customers.findByIdentifier(request.identifier());
+        if (view.walletId() == null) {
+            throw new IllegalStateException("No wallet is attached to this customer account");
+        }
+        response.setHeader("X-PayLink-Session", sessions.issue(view.id()));
+        return new RegisterCustomerResponse(
+                view.id(), view.walletId(), view.verificationLevel());
+    }
+
     @GetMapping("/{customerId}")
     public CustomerResponse get(@PathVariable UUID customerId) {
         CustomerView view = customers.find(customerId);

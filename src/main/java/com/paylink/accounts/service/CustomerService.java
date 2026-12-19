@@ -48,12 +48,34 @@ public class CustomerService {
     }
 
     @Transactional(readOnly = true)
+    public CustomerView findByIdentifier(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new IllegalArgumentException("Enter your email or mobile number");
+        }
+        String trimmed = identifier.trim();
+        CustomerEntity customer =
+                (trimmed.contains("@")
+                                ? customers.findFirstByEmailIgnoreCase(trimmed)
+                                : customers.findByPhone(trimmed))
+                        .orElseThrow(
+                                () ->
+                                        new CustomerNotFoundException(
+                                                "No wallet found for that email or phone number",
+                                                true));
+        return toView(customer);
+    }
+
+    @Transactional(readOnly = true)
     public CustomerView find(UUID customerId) {
         CustomerEntity customer =
                 customers.findById(customerId)
                         .orElseThrow(() -> new CustomerNotFoundException(customerId));
+        return toView(customer);
+    }
+
+    private CustomerView toView(CustomerEntity customer) {
         UUID walletId =
-                wallets.findByOwnerIdAndOwnerType(customerId, "CUSTOMER")
+                wallets.findByOwnerIdAndOwnerType(customer.getId(), "CUSTOMER")
                         .map(WalletEntity::getId)
                         .orElse(null);
         return new CustomerView(

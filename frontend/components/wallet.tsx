@@ -96,7 +96,7 @@ const REASON_EXPLANATIONS: Record<string, string> = {
 
 const read = <T,>(key: string): T | null => {
   try {
-    return JSON.parse(sessionStorage.getItem(key) ?? "null") as T | null;
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
   } catch {
     return null;
   }
@@ -470,6 +470,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     [customer, setCustomer] = useState<Customer | null>(null),
     [page, setPage] = useState<Page>("Wallet"),
     [navHistory, setNavHistory] = useState<Page[]>([]);
+  const [authMode, setAuthMode] = useState<"register" | "signin">("register");
   const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
   const [selectedTopUp, setSelectedTopUp] = useState<Transaction | null>(null);
   const [refundOpenedFromPayment, setRefundOpenedFromPayment] = useState(false);
@@ -622,7 +623,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
         if (!active || updated.paymentId !== paymentId) return;
         if (updated.status !== previousStatus) {
           setPayment(updated);
-          sessionStorage.setItem(key, JSON.stringify(updated));
+          localStorage.setItem(key, JSON.stringify(updated));
           setRevision(n => n + 1);
           if (updated.status === "COMPLETED") toast.success(`Payment ${updated.reference} completed.`);
           else if (["FAILED", "REJECTED"].includes(updated.status)) toast.error(`Payment ${updated.reference} ${updated.status.toLowerCase()}.`);
@@ -802,9 +803,29 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
           phone: data.get("phone"),
           email: data.get("email") || null,
         });
-        sessionStorage.setItem("paylink-wallet", JSON.stringify(account));
+        localStorage.setItem("paylink-wallet", JSON.stringify(account));
         setCustomer(account);
         toast.success("Wallet created and ready.", { id: tid });
+      } catch (e) {
+        showFailureToast(e, tid);
+        throw e;
+      }
+    });
+  }
+
+  function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const identifier = String(data.get("identifier") ?? "").trim();
+    if (!identifier) return;
+    void run(async () => {
+      const tid = toast.loading("Opening your PayLink wallet…");
+      try {
+        const account = await api<Customer>("/customers/sign-in", { identifier });
+        localStorage.setItem("paylink-wallet", JSON.stringify(account));
+        setCustomer(account);
+        loadAccountRecovery(account, false);
+        toast.success("Signed in to your wallet.", { id: tid });
       } catch (e) {
         showFailureToast(e, tid);
         throw e;
@@ -816,8 +837,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     setTopUpAttempt(attempt);
     if (!activeAccount) return;
     const key = `${storagePrefix}-topup:${activeAccount.walletId}`;
-    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
-    else sessionStorage.removeItem(key);
+    if (attempt) localStorage.setItem(key, JSON.stringify(attempt));
+    else localStorage.removeItem(key);
   }
 
   function topUp(event: FormEvent<HTMLFormElement>) {
@@ -915,16 +936,16 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     setPaymentAttempt(attempt);
     if (!activeAccount) return;
     const key = `${storagePrefix}-pay:${activeAccount.walletId}`;
-    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
-    else sessionStorage.removeItem(key);
+    if (attempt) localStorage.setItem(key, JSON.stringify(attempt));
+    else localStorage.removeItem(key);
   }
 
   function rememberPayment(result: Payment | null) {
     setPayment(result);
     if (!activeAccount) return;
     const key = `${storagePrefix}-result:${activeAccount.walletId}`;
-    if (result) sessionStorage.setItem(key, JSON.stringify(result));
-    else sessionStorage.removeItem(key);
+    if (result) localStorage.setItem(key, JSON.stringify(result));
+    else localStorage.removeItem(key);
   }
 
   function pay() {
@@ -1346,38 +1367,80 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
               </div>
             ) : !activeAccount ? (
               <div className="form-card">
-                <form className="form in-card" onSubmit={register}>
-                  <Label htmlFor="name">Full name</Label>
-                  <Input id="name" name="name" autoComplete="name" required />
-                  <Label htmlFor="phone">Mobile number</Label>
-                  <Input
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    autoComplete="tel"
-                    required
-                  />
-                  <Label htmlFor="email">Email (optional)</Label>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                  />
-                  <div className="button-row">
-                    <Button variant="primary" disabled={busy}>
-                      {busy ? "Creating wallet…" : "Create wallet"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="subtle-action-button"
-                      onClick={switchMode}
-                    >
-                      Explore a sample wallet
-                    </Button>
-                  </div>
-                </form>
+                {authMode === "register" ? (
+                  <form className="form in-card" onSubmit={register}>
+                    <Label htmlFor="name">Full name</Label>
+                    <Input id="name" name="name" autoComplete="name" required />
+                    <Label htmlFor="phone">Mobile number</Label>
+                    <Input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      autoComplete="tel"
+                      required
+                    />
+                    <Label htmlFor="email">Email (optional)</Label>
+                    <Input
+                      id="email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                    />
+                    <div className="button-row">
+                      <Button variant="primary" disabled={busy}>
+                        {busy ? "Creating wallet…" : "Create wallet"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="subtle-action-button"
+                        onClick={() => { setError(""); setAuthMode("signin"); }}
+                      >
+                        Sign in to existing wallet
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="subtle-action-button"
+                        onClick={switchMode}
+                      >
+                        Explore a sample wallet
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <form className="form in-card" onSubmit={signIn}>
+                    <Label htmlFor="identifier">Email or mobile number</Label>
+                    <Input
+                      id="identifier"
+                      name="identifier"
+                      autoComplete="username"
+                      placeholder="01012345678 or name@example.com"
+                      required
+                    />
+                    <div className="button-row">
+                      <Button variant="primary" disabled={busy}>
+                        {busy ? "Signing in…" : "Sign in"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="subtle-action-button"
+                        onClick={() => { setError(""); setAuthMode("register"); }}
+                      >
+                        Create a new wallet
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="subtle-action-button"
+                        onClick={switchMode}
+                      >
+                        Explore a sample wallet
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </div>
             ) : (
               <>
