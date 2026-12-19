@@ -111,7 +111,7 @@ public class CustomerWorkspaceController {
     }
 
     @com.paylink.config.RequiresRole({com.paylink.config.Role.SUPPORT, com.paylink.config.Role.ADMIN})
-    @GetMapping("/support/payments/{id}")
+    @GetMapping("/support/refunds/payments/{id}")
     @Transactional(readOnly = true)
     public Details supportPayment(@PathVariable UUID id) {
         Payment payment = payments.findById(id)

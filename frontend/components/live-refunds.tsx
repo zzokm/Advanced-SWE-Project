@@ -164,7 +164,7 @@ export function LiveRefundSupport({ preview = false, verification = false }: { p
     try {
       const payment = preview
         ? await api<SupportPayment>("/workspace/payments/" + id, undefined, undefined, true)
-        : await supportApi<SupportPayment>("/payments/" + id, access!.token, access!.actor);
+        : await supportApi<SupportPayment>("/refunds/payments/" + id, access!.token, access!.actor);
       setDetails(current => current?.id === id ? { id, payment } : current);
     } catch (e) {
       if (e instanceof SupportError && [401, 403].includes(e.status)) signOut();

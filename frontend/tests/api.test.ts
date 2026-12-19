@@ -39,7 +39,7 @@ it("limits the browser gateway to configured routes", () => {
   const id = "bdbb16c0-0712-467b-832d-84a18bfe8dd0";
   expect(allowedRoute("POST", ["wallets", id, "top-ups"])).toBe(true);
   expect(allowedRoute("GET", ["payments", id])).toBe(true);
-  expect(allowedRoute("GET", ["support", "payments", id])).toBe(true);
+  expect(allowedRoute("GET", ["support", "refunds", "payments", id])).toBe(true);
   expect(allowedRoute("GET", ["wallets", "..", "balance"])).toBe(false);
   expect(allowedRoute("POST", ["billers"])).toBe(false);
 });

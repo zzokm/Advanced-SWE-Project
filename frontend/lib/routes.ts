@@ -1,10 +1,10 @@
 const id = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 export function allowedRoute(method: string, path: string[]) {
   const [group, key, operation] = path;
+  if (method === "GET" && group === "support" && key === "refunds" && operation === "payments") return path.length === 4 && id.test(path[3]);
   if (group === "support" && ["refunds", "verifications"].includes(key))
     return (method === "GET" && path.length === 2) ||
       (method === "POST" && path.length === 4 && id.test(operation) && ["approve", "reject"].includes(path[3]));
-  if (method === "GET" && group === "support" && key === "payments") return path.length === 3 && id.test(operation);
   if (method === "GET") {
     if (group === "workspace")
       return (key === "refunds" && (path.length === 2 || (path.length === 3 && id.test(operation)))) ||
