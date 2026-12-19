@@ -50,6 +50,10 @@ public class VerificationRequestEntity {
         this.documentRef = documentRef;
     }
 
+    public String getDocumentRef() { return documentRef; }
+
+    public Instant getCreatedAt() { return createdAt; }
+
     public UUID getId() {
         return id;
     }

@@ -58,6 +58,27 @@ public class VerificationController {
         return toResponse(verification.reject(requestId, actor.id(), request.reason()));
     }
 
+    public record Queue(java.util.List<VerificationService.Pending> items, boolean hasMore) {}
+
+    @RequiresRole({Role.SUPPORT, Role.ADMIN})
+    @org.springframework.web.bind.annotation.GetMapping("/support/verifications")
+    public Queue pending(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page) {
+        var slice = verification.pending(page);
+        return new Queue(slice.getContent(), slice.hasNext());
+    }
+
+    @RequiresRole({Role.SUPPORT, Role.ADMIN})
+    @PostMapping("/support/verifications/{requestId}/approve")
+    public VerificationResponse supportApprove(@PathVariable UUID requestId) {
+        return approve(requestId, null);
+    }
+
+    @RequiresRole({Role.SUPPORT, Role.ADMIN})
+    @PostMapping("/support/verifications/{requestId}/reject")
+    public VerificationResponse supportReject(@PathVariable UUID requestId, @Valid @RequestBody RejectVerificationRequest request) {
+        return reject(requestId, null, request);
+    }
+
     private static Actor requireConsistentAdmin(String adminId) {
         Actor actor =
                 ActorContext.current()

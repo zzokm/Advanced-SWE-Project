@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-19 (Africa/Cairo). Checked `origin/main` at `636b239`: PRs #58, #59 and #60 are merged. This branch adds payment-history marker and refund-detail presentation fixes; they remain unmerged pending CI. The task register is the dependency source.
+**Status snapshot:** 2026-12-19 (Africa/Cairo). Checked main at `9bed4f2` after [PR #61](https://github.com/zzokm/Advanced-SWE-Project/pull/61) merged. The support workspace follow-up below is local and unmerged.
 
 ## Keeping this checklist current
 
@@ -189,3 +189,5 @@ Main includes [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) an
 Live refund execution under J-REF-01 and UY-REF-01 merged in [PR #58](https://github.com/zzokm/Advanced-SWE-Project/pull/58). Preview refunds are persisted in the database after [PR #59](https://github.com/zzokm/Advanced-SWE-Project/pull/59). Deployment verification remains separate.
 
 Traceable preview notices, a 100-entry Activity window and refund events in the payment timeline merged in [PR #59](https://github.com/zzokm/Advanced-SWE-Project/pull/59). Live transaction notifications and browser coverage merged in [PR #60](https://github.com/zzokm/Advanced-SWE-Project/pull/60). The marker and refund field polish in this branch remains unmerged.
+
+Support workspace follow-up (unmerged, based on [PR #61](https://github.com/zzokm/Advanced-SWE-Project/pull/61)): UY-FE-02, UY-NOT-01 and UY-REF-01 cover wallet reload, refund details, top-up notification navigation and the support UI. FR-2 verification review uses the existing verification workflow through a pending queue and support decision routes.

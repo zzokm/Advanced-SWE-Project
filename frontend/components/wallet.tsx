@@ -53,10 +53,10 @@ import {
   type Transaction,
 } from "../lib/api";
 import { Button, Input, Label, Overlay } from "./ui";
-import { LiveRefundDetails } from "./live-refunds";
+import { LiveRefundDetails, VerificationSupport } from "./live-refunds";
 import { CustomerInbox, PaymentDetails, RefundSupportPreview, previewUnread } from "./customer-workspace";
 
-type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Top-up details" | "Refunds";
+type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Top-up details" | "Refunds" | "Verification requests";
 type ActivityFilter = "ALL" | "PAYMENT" | "TOP_UP" | "REFUND";
 type TopUp = {
   amount: string;
@@ -472,6 +472,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     [navHistory, setNavHistory] = useState<Page[]>([]);
   const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
   const [selectedTopUp, setSelectedTopUp] = useState<Transaction | null>(null);
+  const [refundOpenedFromPayment, setRefundOpenedFromPayment] = useState(false);
   const [selectedLiveRefund, setSelectedLiveRefund] = useState(false);
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(initialCollapsed),
@@ -536,7 +537,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     );
     const result = read<Payment>(`${prefix}-result:${account.walletId}`);
     setPayment(result);
-    if (pending || result) setPage("Pay bill");
+
   }
 
   useEffect(() => {
@@ -551,7 +552,6 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
         );
         const result = read<Payment>("paylink-result:" + saved.walletId);
         setPayment(result);
-        if (pending || result) setPage("Pay bill");
       }
       setReady(true);
     }, 0);
@@ -688,12 +688,17 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     }
     if (options?.resetSub && next === "Pay bill") {
       setQuote(null);
-      rememberPayment(null);
     }
     pane.current?.scrollTo?.({ top: 0 });
   }
 
   function openPayment(id: string, refund = false) {
+    setRefundOpenedFromPayment(page === "Payment details" && selectedPayment === id && refund);
+    if (page === "Payment details" && selectedPayment === id && refund !== selectedLiveRefund) {
+      setSelectedLiveRefund(refund);
+      pane.current?.scrollTo?.({ top: 0 });
+      return;
+    }
     setSelectedLiveRefund(refund);
     setSelectedPayment(id);
     navigate("Payment details");
@@ -740,6 +745,12 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
 
     if (page === "Verification" && verificationSubmitted) {
       setVerificationSubmitted(false);
+      pane.current?.scrollTo?.({ top: 0 });
+      return;
+    }
+
+    if (page === "Payment details" && selectedLiveRefund && refundOpenedFromPayment) {
+      setSelectedLiveRefund(false);
       pane.current?.scrollTo?.({ top: 0 });
       return;
     }
@@ -1094,6 +1105,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
       <div className="support-nav-label">Support view</div>
       <Button variant="ghost" aria-current={page === "Refunds" ? "page" : undefined}
         onClick={() => navigate("Refunds")}><ShieldCheck size={19} /><span>Refunds</span></Button>
+      <Button variant="ghost" aria-current={page === "Verification requests" ? "page" : undefined} onClick={() => navigate("Verification requests")}><ShieldCheck size={19} /><span>Verification requests</span></Button>
     </nav>
   );
 
@@ -1265,6 +1277,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       : page === "Notifications" ? "Review payment updates and manage read status."
                         : page === "Payment details" ? "Review the payment breakdown and status history."
                         : page === "Top-up details" ? "Review this wallet credit and its reference."
+                        : page === "Verification requests" ? "Review customer verification submissions."
                         : page === "Refunds" ? "Review refund requests and decisions."
                         : "Request a wallet verification upgrade."}
               </p>
@@ -1527,7 +1540,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
 
                 {page === "Payment details" && selectedPayment && selectedLiveRefund && <LiveRefundDetails preview={preview} paymentId={selectedPayment} onOriginal={() => openPayment(selectedPayment)} />}
                 {page === "Payment details" && selectedPayment && !selectedLiveRefund &&
-                  <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} />}
+                  <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} onRefund={() => openPayment(selectedPayment, true)} />}
                 {page === "Top-up details" && selectedTopUp && <section className="state-card workspace-panels">
                   <h2>Wallet top-up</h2>
                   <dl className="detail-grid">
@@ -1538,8 +1551,12 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                   </dl>
                 </section>}
                 {page === "Notifications" &&
-                  <CustomerInbox preview={preview} onPayment={openPayment} onUnread={setUnread} />}
+                  <CustomerInbox preview={preview} onPayment={openPayment} onTopUp={id => {
+                    void api<Transaction>("/workspace/top-ups/" + id, undefined, undefined, preview)
+                      .then(openTopUp).catch(e => toast.error(messageOf(e)));
+                  }} onUnread={setUnread} />}
                 {page === "Refunds" && <RefundSupportPreview preview={preview} />}
+                {page === "Verification requests" && <VerificationSupport />}
 
                 {page === "Pay bill" &&
                   (payment ? (
