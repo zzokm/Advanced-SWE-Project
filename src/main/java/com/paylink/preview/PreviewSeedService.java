@@ -229,7 +229,7 @@ public class PreviewSeedService {
             seedFailedReleasedPayment(
                     9,
                     aqua,
-                    "PRV-PAY-AQUACO-FAIL",
+                    "PRV-PAY-AQUACO-004",
                     new BigDecimal("620.00"),
                     new BigDecimal("2.50"),
                     "AquaCo water — declined account reference",
@@ -240,7 +240,7 @@ public class PreviewSeedService {
             seedPendingUnknownPayment(
                     10,
                     aqua,
-                    "PRV-PAY-AQUACO-UNK",
+                    "PRV-PAY-AQUACO-003",
                     new BigDecimal("950.00"),
                     new BigDecimal("2.50"),
                     "AquaCo water — awaiting biller confirmation",
@@ -248,7 +248,7 @@ public class PreviewSeedService {
             seedPendingUnknownPayment(
                     11,
                     topup,
-                    "PRV-PAY-TOPUPNET-UNK",
+                    "PRV-PAY-TOPUPNET-004",
                     new BigDecimal("750.00"),
                     new BigDecimal("11.25"),
                     "TopUpNet recharge — awaiting async callback",
@@ -267,6 +267,7 @@ public class PreviewSeedService {
             Timestamp at = created instanceof Timestamp timestamp ? timestamp
                     : Timestamp.from(((java.time.OffsetDateTime) created).toInstant());
             List<String> states = switch (state) {
+                case "REFUNDED" -> List.of("INITIATED", "FUNDS_HELD", "SENT_TO_BILLER", "FAILED", "REFUNDED");
                 case "COMPLETED", "FAILED", "UNKNOWN" -> List.of("INITIATED", "FUNDS_HELD", "SENT_TO_BILLER", state);
                 default -> List.of("INITIATED", state);
             };
@@ -284,17 +285,25 @@ public class PreviewSeedService {
             jdbc.update("INSERT INTO biller_calls (id, payment_id, reference, operation, outcome, failure_code, external_reference, amount, duration_millis, called_at) "
                             + "VALUES (?, ?, ?, 'PAY', ?, ?, ?, ?, ?, ?)",
                     deterministicUuid(22000 + sequence), paymentId, reference, state,
-                    state.equals("FAILED") ? "BILLER_REFUSED" : state.equals("UNKNOWN") ? "BILLER_TIMEOUT" : null,
+                    state.equals("REFUNDED") ? "BILLER_REFUSED" : state.equals("UNKNOWN") ? "BILLER_TIMEOUT" : null,
                     state.equals("COMPLETED") ? "EXT-" + reference : null,
                     payment.get("bill_amount"), state.equals("UNKNOWN") ? 10000 : 250, at);
             String outcome = state.toLowerCase(java.util.Locale.ROOT);
+            String description = switch (state) {
+                case "UNKNOWN" -> " is awaiting biller confirmation";
+                case "REFUNDED" -> " failed and the held funds were returned";
+                default -> " was completed";
+            };
             jdbc.update("INSERT INTO notification_messages "
                             + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
                             + "VALUES (?, ?, ?, ?, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
                     deterministicUuid(9700 + sequence), deterministicUuid(9800 + sequence),
                     "payment." + outcome, paymentId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
-                    "Payment " + reference + " is " + outcome + " (" + payment.get("bill_amount") + " EGP bill amount).",
+                    "Payment " + reference + description + " (" + payment.get("bill_amount") + " EGP bill amount).",
                     at, at);
+            if (at.toInstant().isBefore(now.minus(2, ChronoUnit.DAYS))) {
+                jdbc.update("UPDATE notification_messages SET read_at = ? WHERE id = ?", Timestamp.from(now.minus(1, ChronoUnit.DAYS)), deterministicUuid(9700 + sequence));
+            }
             sequence++;
         }
 
@@ -310,7 +319,7 @@ public class PreviewSeedService {
                             + "(id, event_id, event_name, payment_id, customer_id, channel, template_key, recipient, body, status, created_at, updated_at) "
                             + "VALUES (?, ?, 'wallet.topup', NULL, ?, 'PUSH', 'preview', ?, ?, 'DELIVERED', ?, ?)",
                     UUID.randomUUID(), ledgerId, PREVIEW_CUSTOMER_ID, PREVIEW_CUSTOMER_ID.toString(),
-                    "Top-up " + topupRow.get("correlation_id") + " received: " + topupRow.get("amount") + " EGP. Ledger reference: " + ledgerId + ".", at, at);
+                    "Top-up " + topupRow.get("correlation_id") + " received: " + topupRow.get("amount") + " EGP.", at, at);
         }
 
         // 4. Seed verification & audit trail entries for full traceability
@@ -357,7 +366,7 @@ public class PreviewSeedService {
                 entryId,
                 PREVIEW_WALLET_ID,
                 amount,
-                reason,
+                reason + " (" + correlationId + ")",
                 SEED_ACTOR_ID,
                 Timestamp.from(at),
                 correlationId);
@@ -471,7 +480,7 @@ public class PreviewSeedService {
 
         jdbc.update(
                 "INSERT INTO payments (id, reference, idempotency_key, customer_id, wallet_id, service_id, biller_id, customer_input, bill_amount, fee_amount, total_amount, state, failure_reason, retry_count, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'FAILED', ?, 0, ?, ?)",
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'REFUNDED', ?, 0, ?, ?)",
                 paymentId,
                 reference,
                 "IDEM-" + reference,
@@ -537,7 +546,7 @@ public class PreviewSeedService {
                 "CREDIT",
                 "AVAILABLE",
                 total,
-                "Refunded to available: " + reason,
+                "Payment failed; held funds returned: " + reason,
                 reference,
                 releasedTs);
 

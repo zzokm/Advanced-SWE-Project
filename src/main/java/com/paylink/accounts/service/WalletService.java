@@ -21,7 +21,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import com.paylink.accounts.api.WalletTopUpRecorded;
+import com.paylink.accounts.persistence.WalletEntity;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Wallet operations. Every change is written as ledger lines, never as an edited balance. */
@@ -37,16 +40,18 @@ public class WalletService implements WalletOperations, RefundOperations {
     private final HoldRepository holds;
     private final LedgerEntryRepository ledger;
     private final AuditPort audit;
+    private final ApplicationEventPublisher events;
 
     public WalletService(
             WalletRepository wallets,
             HoldRepository holds,
             LedgerEntryRepository ledger,
-            AuditPort audit) {
+            AuditPort audit, ApplicationEventPublisher events) {
         this.wallets = wallets;
         this.holds = holds;
         this.ledger = ledger;
         this.audit = audit;
+        this.events = events;
     }
 
     @Override
@@ -64,7 +69,7 @@ public class WalletService implements WalletOperations, RefundOperations {
         EntryType type = parseCreditType(entryType);
         BigDecimal normalizedAmount = requireValidAmount(amount);
         String reference = requireReference(correlationId);
-        lockWallet(walletId);
+        WalletEntity wallet = lockWallet(walletId);
         Optional<LedgerEntryEntity> existing =
                 ledger.findFirstByWalletIdAndCorrelationIdAndEntryType(walletId, reference, type);
         if (existing.isPresent()) {
@@ -73,9 +78,12 @@ public class WalletService implements WalletOperations, RefundOperations {
             }
             return; // same operation repeated: nothing more to do
         }
-        ledger.save(
+        var entry = ledger.save(
                 line(walletId, null, null, type, Direction.CREDIT, Bucket.AVAILABLE, normalizedAmount,
-                        type.name(), reference));
+                        type == EntryType.TOP_UP ? "Wallet top-up (" + reference + ")" : type.name(), reference));
+        if (type == EntryType.TOP_UP && "CUSTOMER".equals(wallet.getOwnerType())) {
+            events.publishEvent(new WalletTopUpRecorded(entry.getId(), wallet.getOwnerId(), reference, normalizedAmount));
+        }
         recordAudit(
                 "WALLET_" + type.name(),
                 walletId,
@@ -219,8 +227,8 @@ public class WalletService implements WalletOperations, RefundOperations {
         return RefundResult.REFUNDED;
     }
 
-    private void lockWallet(UUID walletId) {
-        wallets.findByIdForUpdate(walletId)
+    private WalletEntity lockWallet(UUID walletId) {
+        return wallets.findByIdForUpdate(walletId)
                 .orElseThrow(() -> new WalletNotFoundException(walletId));
     }
 

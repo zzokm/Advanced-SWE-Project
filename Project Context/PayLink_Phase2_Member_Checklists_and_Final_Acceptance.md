@@ -187,3 +187,5 @@ Preview reseeding cleanup and accounting isolation are merged in [PR #52](https:
 Main includes [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) and [PR #55](https://github.com/zzokm/Advanced-SWE-Project/pull/55) at `55fd2ff`; the tracker records [main CI #50200859325](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50200859325) as passing for the customer-workspace state. New/Read inbox tabs, customer-scoped mark-all, payment status refresh, revised timeline, separate preview refund references/activity/notices and seeded histories are merged on `main`. No fresh CI number is recorded for the final `55fd2ff` merge.
 
 The current branch connects live refund execution under J-REF-01 and UY-REF-01 using the merged R-REF-01 wallet credit. Review, merge and deployment verification remain pending. Preview data remains isolated in browser session storage.
+
+Local follow-up for UY-FE-02 and UY-NOT-01 adds traceable preview notices, a 100-entry Activity window and refund events in the payment timeline. Pending review.

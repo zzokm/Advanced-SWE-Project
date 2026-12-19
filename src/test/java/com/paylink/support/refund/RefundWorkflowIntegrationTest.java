@@ -93,7 +93,7 @@ class RefundWorkflowIntegrationTest {
                 .filter(e -> e.getEntryType() == EntryType.REFUND).count()).isEqualTo(1);
         assertThat(payments.findById(f.payment()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.COMPLETED);
         mvc.perform(get("/api/v1/workspace/inbox").header("Authorization", "Bearer " + f.token()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.unread").value(1));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unread").value(2)).andExpect(jsonPath("$.items[*].eventName", org.hamcrest.Matchers.containsInAnyOrder("wallet.topup", "refund.approved")));
         mvc.perform(post("/api/v1/support/refunds/{id}/reject", id)
                 .header("X-Actor-Id", "support-test").header("X-Actor-Role", "SUPPORT")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Changed mind\"}"))
