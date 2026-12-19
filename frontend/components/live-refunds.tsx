@@ -171,14 +171,17 @@ export function LiveRefundSupport({ preview = false, verification = false }: { p
       else setDetails(current => current?.id === id ? { id, error: "Could not load payment details." } : current);
     }
   }
-  return <section className="state-card workspace-panels"><h2>{verification ? "Verification queue" : "Refunds"}</h2>
+  return <section className="state-card workspace-panels">
+    <div className="section-head">
+      <h2>{verification ? "Verification queue" : "Refunds"}</h2>
+      {!preview && access && !checking && <Button onClick={signOut}>Close support access</Button>}
+    </div>
     {checking ? <p role="status">Checking support access…</p> : !access && !preview ? <form className="workspace-panels" onSubmit={e => { e.preventDefault(); setChecking(true); setAccess({ actor: actor.trim(), token }); setToken(""); }}>
       <p className="muted">Support access requires the configured support token.</p>
       <label htmlFor="support-actor">Support actor ID</label><Input id="support-actor" value={actor} required maxLength={100} onChange={e => setActor(e.target.value)} />
       <label htmlFor="support-token">Support token</label><Input id="support-token" type="password" value={token} required onChange={e => setToken(e.target.value)} />
       <Button type="submit">Open support queue</Button>
     </form> : <>
-      {!preview && <Button onClick={signOut}>Close support access</Button>}
       {error && <p role="alert">{error}</p>}
       {!error && !(verification ? verifications.length : items.length) && <p role="status">No pending {verification ? "verification requests" : "refunds"} on this page.</p>}
       <label htmlFor="decision-reason">{verification ? "Rejection reason" : "Decision reason"}</label><Input id="decision-reason" value={reason} maxLength={500} onChange={e => setReason(e.target.value)} />

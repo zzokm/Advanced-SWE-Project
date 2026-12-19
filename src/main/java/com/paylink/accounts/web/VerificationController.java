@@ -28,6 +28,12 @@ public class VerificationController {
         this.verification = verification;
     }
 
+    @org.springframework.web.bind.annotation.GetMapping(
+            "/customers/{customerId}/verification-requests/latest")
+    public VerificationService.LatestStatus latest(@PathVariable UUID customerId) {
+        return verification.latestForCustomer(customerId);
+    }
+
     @PostMapping("/customers/{customerId}/verification-requests")
     @ResponseStatus(HttpStatus.CREATED)
     public VerificationResponse submit(

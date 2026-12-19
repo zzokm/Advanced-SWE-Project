@@ -13,7 +13,14 @@ export function allowedRoute(method: string, path: string[]) {
     if (group === "billers") return path.length === 1;
     if (group === "preview") return path.length === 2 && key === "account";
     if (group === "payments" || group === "customers")
-      return path.length === 2 && id.test(key);
+      return (
+        (path.length === 2 && id.test(key)) ||
+        (group === "customers" &&
+          path.length === 4 &&
+          id.test(key) &&
+          operation === "verification-requests" &&
+          path[3] === "latest")
+      );
     return (
       group === "wallets" &&
       path.length === 3 &&

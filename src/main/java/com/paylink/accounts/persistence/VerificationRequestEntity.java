@@ -70,6 +70,10 @@ public class VerificationRequestEntity {
         return rejectionReason;
     }
 
+    public Instant getDecidedAt() {
+        return decidedAt;
+    }
+
     public void approve(String adminId) {
         this.status = APPROVED;
         this.decidedBy = adminId;
