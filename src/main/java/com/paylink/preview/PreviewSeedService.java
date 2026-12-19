@@ -164,65 +164,73 @@ public class PreviewSeedService {
                     1,
                     electro,
                     "PRV-PAY-ELECTROCO-001",
+                    "{\"meterNumber\":\"441029384\"}",
                     new BigDecimal("2450.00"),
                     new BigDecimal("2.50"),
-                    "ElectroCo electricity — Villa 14 New Cairo",
+                    "ElectroCo — Meter 441029384",
                     now.minus(9, ChronoUnit.DAYS));
             seedCompletedPayment(
                     2,
                     aqua,
                     "PRV-PAY-AQUACO-001",
+                    "{\"accountNo\":\"8804129\"}",
                     new BigDecimal("890.00"),
                     new BigDecimal("2.50"),
-                    "AquaCo water — Monthly residential cycle",
+                    "AquaCo — Account 8804129",
                     now.minus(8, ChronoUnit.DAYS));
             seedCompletedPayment(
                     3,
                     topup,
                     "PRV-PAY-TOPUPNET-001",
+                    "{\"mobileNumber\":\"01012345678\",\"amount\":\"500.00\"}",
                     new BigDecimal("500.00"),
                     new BigDecimal("7.50"),
-                    "TopUpNet mobile postpaid bundle",
+                    "TopUpNet — Mobile top-up 01012345678",
                     now.minus(7, ChronoUnit.DAYS));
             seedCompletedPayment(
                     4,
                     electro,
                     "PRV-PAY-ELECTROCO-002",
+                    "{\"meterNumber\":\"782190445\"}",
                     new BigDecimal("3840.00"),
                     new BigDecimal("2.50"),
-                    "ElectroCo electricity — Zamalek office meter",
+                    "ElectroCo — Meter 782190445",
                     now.minus(5, ChronoUnit.DAYS));
             seedCompletedPayment(
                     5,
                     aqua,
                     "PRV-PAY-AQUACO-002",
+                    "{\"accountNo\":\"3190482\"}",
                     new BigDecimal("1150.00"),
                     new BigDecimal("2.50"),
-                    "AquaCo water — Maadi compound meter",
+                    "AquaCo — Account 3190482",
                     now.minus(4, ChronoUnit.DAYS));
             seedCompletedPayment(
                     6,
                     topup,
                     "PRV-PAY-TOPUPNET-002",
+                    "{\"mobileNumber\":\"01298765432\",\"amount\":\"1200.00\"}",
                     new BigDecimal("1200.00"),
                     new BigDecimal("18.00"),
-                    "TopUpNet family data & voice recharge",
+                    "TopUpNet — Mobile top-up 01298765432",
                     now.minus(3, ChronoUnit.DAYS));
             seedCompletedPayment(
                     7,
                     electro,
                     "PRV-PAY-ELECTROCO-003",
+                    "{\"meterNumber\":\"553918207\"}",
                     new BigDecimal("4120.00"),
                     new BigDecimal("2.50"),
-                    "ElectroCo electricity — Alexandria studio",
+                    "ElectroCo — Meter 553918207",
                     now.minus(30, ChronoUnit.HOURS));
             seedCompletedPayment(
                     8,
                     topup,
                     "PRV-PAY-TOPUPNET-003",
+                    "{\"mobileNumber\":\"01155543210\",\"amount\":\"300.00\"}",
                     new BigDecimal("300.00"),
                     new BigDecimal("4.50"),
-                    "TopUpNet secondary mobile line",
+                    "TopUpNet — Mobile top-up 01155543210",
                     now.minus(14, ChronoUnit.HOURS));
 
             // 1 Failed + Released payment (622.50 EGP held and released back to AVAILABLE)
@@ -230,9 +238,10 @@ public class PreviewSeedService {
                     9,
                     aqua,
                     "PRV-PAY-AQUACO-004",
+                    "{\"accountNo\":\"9912047\"}",
                     new BigDecimal("620.00"),
                     new BigDecimal("2.50"),
-                    "AquaCo water — declined account reference",
+                    "AquaCo — Account 9912047",
                     "Biller gateway declined account reference",
                     now.minus(20, ChronoUnit.HOURS));
 
@@ -241,17 +250,19 @@ public class PreviewSeedService {
                     10,
                     aqua,
                     "PRV-PAY-AQUACO-003",
+                    "{\"accountNo\":\"6452180\"}",
                     new BigDecimal("950.00"),
                     new BigDecimal("2.50"),
-                    "AquaCo water — awaiting biller confirmation",
+                    "AquaCo — Account 6452180",
                     now.minus(45, ChronoUnit.MINUTES));
             seedPendingUnknownPayment(
                     11,
                     topup,
                     "PRV-PAY-TOPUPNET-004",
+                    "{\"mobileNumber\":\"01544332211\",\"amount\":\"750.00\"}",
                     new BigDecimal("750.00"),
                     new BigDecimal("11.25"),
-                    "TopUpNet recharge — awaiting async callback",
+                    "TopUpNet — Mobile top-up 01544332211",
                     now.minus(12, ChronoUnit.MINUTES));
         }
 
@@ -383,6 +394,7 @@ public class PreviewSeedService {
             int index,
             BillerRef biller,
             String reference,
+            String customerInputJson,
             BigDecimal billAmount,
             BigDecimal feeAmount,
             String reason,
@@ -395,7 +407,7 @@ public class PreviewSeedService {
 
         jdbc.update(
                 "INSERT INTO payments (id, reference, idempotency_key, customer_id, wallet_id, service_id, biller_id, customer_input, bill_amount, fee_amount, total_amount, state, biller_external_ref, retry_count, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'COMPLETED', ?, 0, ?, ?)",
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, 0, ?, ?)",
                 paymentId,
                 reference,
                 "IDEM-" + reference,
@@ -403,6 +415,7 @@ public class PreviewSeedService {
                 PREVIEW_WALLET_ID,
                 biller.serviceId(),
                 biller.billerId(),
+                customerInputJson,
                 billAmount,
                 feeAmount,
                 total,
@@ -467,6 +480,7 @@ public class PreviewSeedService {
             int index,
             BillerRef biller,
             String reference,
+            String customerInputJson,
             BigDecimal billAmount,
             BigDecimal feeAmount,
             String reason,
@@ -480,7 +494,7 @@ public class PreviewSeedService {
 
         jdbc.update(
                 "INSERT INTO payments (id, reference, idempotency_key, customer_id, wallet_id, service_id, biller_id, customer_input, bill_amount, fee_amount, total_amount, state, failure_reason, retry_count, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'REFUNDED', ?, 0, ?, ?)",
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'REFUNDED', ?, 0, ?, ?)",
                 paymentId,
                 reference,
                 "IDEM-" + reference,
@@ -488,6 +502,7 @@ public class PreviewSeedService {
                 PREVIEW_WALLET_ID,
                 biller.serviceId(),
                 biller.billerId(),
+                customerInputJson,
                 billAmount,
                 feeAmount,
                 total,
@@ -563,6 +578,7 @@ public class PreviewSeedService {
             int index,
             BillerRef biller,
             String reference,
+            String customerInputJson,
             BigDecimal billAmount,
             BigDecimal feeAmount,
             String reason,
@@ -574,7 +590,7 @@ public class PreviewSeedService {
 
         jdbc.update(
                 "INSERT INTO payments (id, reference, idempotency_key, customer_id, wallet_id, service_id, biller_id, customer_input, bill_amount, fee_amount, total_amount, state, retry_count, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'UNKNOWN', 0, ?, ?)",
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNKNOWN', 0, ?, ?)",
                 paymentId,
                 reference,
                 "IDEM-" + reference,
@@ -582,6 +598,7 @@ public class PreviewSeedService {
                 PREVIEW_WALLET_ID,
                 biller.serviceId(),
                 biller.billerId(),
+                customerInputJson,
                 billAmount,
                 feeAmount,
                 total,
