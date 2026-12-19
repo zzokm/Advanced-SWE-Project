@@ -12,4 +12,5 @@ public record TransactionResponse(
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount,
         UUID paymentId,
         String reason,
+        String reference,
         Instant createdAt) {}

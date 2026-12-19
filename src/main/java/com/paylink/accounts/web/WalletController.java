@@ -52,6 +52,7 @@ public class WalletController {
                                         t.amount(),
                                         t.paymentId(),
                                         t.reason(),
+                                        t.reference(),
                                         t.createdAt()))
                 .toList();
     }

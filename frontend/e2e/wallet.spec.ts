@@ -130,6 +130,28 @@ test("register, top up, pay, refresh status and revisit activity", async ({
     page.getByRole("heading", { name: "Transactions", exact: true }),
   ).toBeVisible();
 });
+
+test("a held payment confirms in the background and refreshes Activity", async ({ page }) => {
+  await fixtures(page, "UNKNOWN");
+  let confirmed = false;
+  await page.route("**/api/v1/payments/p1", route => {
+    confirmed = true;
+    return route.fulfill({ json: { paymentId: "p1", reference: "PAY-TEST", status: "COMPLETED", totalAmount: "355.00" } });
+  });
+  await page.route("**/api/v1/wallets/*/transactions*", route => route.fulfill({ json: confirmed ? [{
+    id: "credit-1", type: "HOLD_CAPTURED", direction: "DEBIT", amount: "355.00",
+    paymentId: "p1", reference: "PAY-TEST", reason: "Electricity payment", createdAt: "2026-12-18T10:00:00Z",
+  }] : [] }));
+  await register(page);
+  await quote(page);
+  await page.getByRole("button", { name: "Confirm payment" }).click();
+  await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
+  const mobileMenu = page.getByRole("button", { name: "Open navigation" });
+  if (await mobileMenu.isVisible()) await mobileMenu.click();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await expect(page.getByText("Payment PAY-TEST completed.")).toBeVisible({ timeout: 12000 });
+  await expect(page.getByRole("button", { name: "Electricity payment" })).toBeVisible();
+});
 test("lost payment response keeps the same idempotency key and body after reload", async ({
   page,
 }) => {

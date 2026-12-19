@@ -60,7 +60,8 @@ it("supports persistent preview mode isolated from main wallet, back button, and
         direction: "CREDIT",
         amount: "6500.00",
         paymentId: null,
-        reason: `Seeded top-up #${pageNum * 10 + idx + 1}`,
+        reason: `Wallet top-up (TOPUP-${pageNum * 10 + idx + 1})`,
+        reference: `TOPUP-${pageNum * 10 + idx + 1}`,
         createdAt: "2026-12-16T10:00:00+02:00",
       }));
       return new Response(JSON.stringify(items), { status: 200 });
@@ -90,6 +91,12 @@ it("supports persistent preview mode isolated from main wallet, back button, and
   expect(
     screen.getByRole("heading", { name: "Transactions" }),
   ).toBeTruthy();
+  expect(await screen.findByText("Page 1")).toBeTruthy();
+  expect(screen.queryByText(/Wallet top-up \(TOPUP-1\)/)).toBeNull();
+  await user.click(screen.getAllByRole("button", { name: "Wallet top-up" })[0]);
+  expect(await screen.findByRole("heading", { name: "Top-up details" })).toBeTruthy();
+  expect(screen.getByText("TOPUP-1")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Go back" }));
   expect(await screen.findByText("Page 1")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Next" }));

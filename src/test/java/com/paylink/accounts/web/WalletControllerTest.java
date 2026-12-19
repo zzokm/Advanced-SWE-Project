@@ -68,11 +68,13 @@ class WalletControllerTest {
                                         new BigDecimal("500.00"),
                                         null,
                                         "TOP_UP",
+                                        "TOPUP-123",
                                         Instant.parse("2026-12-10T10:00:00Z"))));
 
         mvc.perform(get("/api/v1/wallets/{id}/transactions", walletId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].type").value("TOP_UP"))
+                .andExpect(jsonPath("$[0].reference").value("TOPUP-123"))
                 .andExpect(jsonPath("$[0].amount").value("500.00"));
     }
 

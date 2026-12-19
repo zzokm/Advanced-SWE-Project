@@ -12,4 +12,5 @@ public record TransactionView(
         BigDecimal amount,
         UUID paymentId,
         String reason,
+        String reference,
         Instant createdAt) {}
