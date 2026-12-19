@@ -163,6 +163,8 @@ test("lost payment response keeps the same idempotency key and body after reload
     page.getByRole("button", { name: "Retry payment" }),
   ).toBeVisible();
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
+  await page.locator(".balance").getByRole("button", { name: "Pay bill" }).click();
   await page.getByRole("button", { name: "Retry payment" }).click();
   await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
   expect(submissions).toHaveLength(2);
