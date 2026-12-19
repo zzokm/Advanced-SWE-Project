@@ -11,6 +11,7 @@ import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,14 +26,16 @@ public class PaymentHistoryPersistenceAdapter
     private final PaymentTransitionRepository transitions;
     private final BillerCallRepository calls;
     private final PaymentJpaRepository payments;
+    private final ApplicationEventPublisher events;
 
     public PaymentHistoryPersistenceAdapter(
             PaymentTransitionRepository transitions,
             BillerCallRepository calls,
-            PaymentJpaRepository payments) {
+            PaymentJpaRepository payments, ApplicationEventPublisher events) {
         this.transitions = transitions;
         this.calls = calls;
         this.payments = payments;
+        this.events = events;
     }
 
     @Override
@@ -44,6 +47,11 @@ public class PaymentHistoryPersistenceAdapter
             String reason,
             OffsetDateTime occurredAt) {
         transitions.save(new PaymentTransitionEntity(paymentId, from, to, reason, occurredAt));
+        if (to == PaymentStatus.UNKNOWN || to == PaymentStatus.REJECTED) {
+            payments.findById(paymentId).ifPresent(payment -> events.publishEvent(
+                    new com.paylink.payment.api.PaymentAttentionRequired(
+                            paymentId, payment.getCustomerId(), payment.getReference(), to == PaymentStatus.UNKNOWN)));
+        }
     }
 
     @Override

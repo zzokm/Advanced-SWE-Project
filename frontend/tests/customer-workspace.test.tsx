@@ -56,7 +56,7 @@ it("uses persisted preview refund requests and support decisions", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     const path = String(url);
     if (path.includes("/workspace/preview-refunds/")) {
-      if (refund) refund.status = "APPROVED";
+      if (refund) Object.assign(refund, { status: "APPROVED", decidedAt: detail.createdAt });
       return response(refund);
     }
     if (path.includes("/workspace/preview-refunds")) return response({ items: refund ? [refund] : [], hasMore: false });
@@ -82,6 +82,8 @@ it("uses persisted preview refund requests and support decisions", async () => {
   support.unmount();
   render(<PaymentDetails id="payment-1" preview />);
   expect(await screen.findByText("APPROVED")).toBeTruthy();
+  expect(await screen.findByText("Refund requested")).toBeTruthy();
+  expect(await screen.findByText("Refunded")).toBeTruthy();
 });
 
 it("recovers inbox errors and updates read state using the preview session", async () => {

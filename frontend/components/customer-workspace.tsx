@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle, Bell, ChevronRight, Loader2, RefreshCw } from "lucide-react";
-import { api, money } from "../lib/api";
+import { AlertCircle, Bell, Check, X, Undo2, Clock, ChevronRight, Loader2, RefreshCw } from "lucide-react";
+import { api, money, statusLabel } from "../lib/api";
 import { Button } from "./ui";
-import { LiveRefundPanel, LiveRefundSupport } from "./live-refunds";
+import { LiveRefundPanel, LiveRefundSupport, type RefundView } from "./live-refunds";
 
 type Step = { state: string; at: string };
 type Details = {
@@ -33,6 +33,7 @@ function LoadState({ loading, error, retry }: { loading: boolean; error: string;
 }
 
 export function PaymentDetails({ id, preview }: { id: string; preview: boolean }) {
+  const [refund, setRefund] = useState<RefundView | null>(null);
   const [data, setData] = useState<Details | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -50,10 +51,15 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
   }, [id, preview, revision]);
   if (loading || error) return <LoadState loading={loading} error={error} retry={() => setRevision(n => n + 1)} />;
   if (!data) return null;
+  const history = [...data.history];
+  if (refund) {
+    history.push({ state: "REFUND_REQUESTED", at: refund.createdAt });
+    if (refund.decidedAt) history.push({ state: refund.status === "APPROVED" ? "REFUNDED" : "REFUND_REJECTED", at: refund.decidedAt });
+  }
   return <div className="workspace-panels">
     <section className="state-card">
       <div className="section-head"><h2>{data.biller}</h2>
-        <div className="actions"><span className="muted">Current status</span><strong className="type-tag">{data.status.replaceAll("_", " ")}</strong>
+        <div className="actions"><span className="muted">Current status</span><strong className="type-tag">{data.status === "REFUNDED" ? "Failed, funds returned" : statusLabel(data.status)}</strong>
         <Button className="icon-button" aria-label="Refresh payment status" onClick={() => { toast.info("Refreshing payment status…"); setRevision(n => n + 1); }}><RefreshCw size={16} /></Button></div></div>
       <dl className="detail-grid">
         {[
@@ -65,11 +71,14 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
       {data.status === "UNKNOWN" && <p className="feedback">Funds remain held while the biller confirms the payment.</p>}
     </section>
     <section className="state-card"><h2>Payment history</h2>
-      {data.history.length ? <ol className="timeline">{data.history.map((step, i) =>
-        <li key={i}><span className="timeline-dot" aria-hidden="true" /><div><strong>{step.state.replaceAll("_", " ")}</strong><small>{date.format(new Date(step.at))}</small></div></li>)}</ol>
+      {history.length ? <ol className="timeline">{history.map((step, i) => {
+        const tone = step.state === "COMPLETED" ? "complete" : step.state.includes("FAILED") || step.state.includes("REJECTED") ? "failed" : step.state === "REFUNDED" ? "returned" : "pending";
+        const Icon = { complete: Check, failed: X, returned: Undo2, pending: Clock }[tone];
+        return <li key={i}><span className={`timeline-dot ${tone}`} aria-hidden="true"><Icon size={13} /></span><div><strong>{statusLabel(step.state)}</strong><small>{date.format(new Date(step.at))}</small></div></li>;
+      })}</ol>
         : <p className="muted">No state history is available yet.</p>}
     </section>
-    {data.status === "COMPLETED" && <LiveRefundPanel paymentId={id} preview={preview} />}
+    {data.status === "COMPLETED" && <LiveRefundPanel paymentId={id} preview={preview} onStatus={setRefund} />}
   </div>;
 }
 

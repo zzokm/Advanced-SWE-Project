@@ -118,3 +118,4 @@ An item requiring a team decision or independent evidence remains open until tha
 Main includes [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54); [main CI](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50200859325) passed. The current local branch adds New/Read inbox tabs, customer-scoped mark-all, payment status refresh and a revised timeline. Preview refunds have separate references, activity entries and notices, with seeded payment histories and top-up notices. These changes await review and merge.
 
 The current branch connects J-REF-01 and UY-REF-01 to the merged R-REF-01 wallet credit. Review, merge and deployment verification remain pending. Preview refunds remain synthetic.
+UY-NOT-01 and UY-FE-02 follow-up adds live top-up, pending and rejected payment notices, plus browser coverage for Activity and Notifications. Pending merge.

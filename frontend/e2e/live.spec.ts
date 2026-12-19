@@ -30,6 +30,22 @@ test("real Compose journey through ElectroCo on desktop and phone", async ({
     timeout: 20000,
   });
   await expect(page.getByRole("main").getByText(/PAY-/)).toBeVisible();
+  const navigate = async (name: string) => {
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name, exact: true }).click();
+  };
+  await navigate("Activity");
+  const topUp = page.getByText(/^Wallet top-up \(/);
+  await expect(topUp).toBeVisible();
+  const reference = (await topUp.textContent())?.match(/\(([^)]+)\)/)?.[1];
+  expect(reference).toBeTruthy();
+  await navigate("Notifications");
+  await expect(page.getByText("Wallet top-up " + reference + " received: 500.00 EGP.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "View payment" }).first()).toBeVisible({ timeout: 20000 });
+  await page.getByRole("button", { name: "View payment" }).first().click();
+  await expect(page.getByRole("heading", { name: "Payment history" })).toBeVisible();
+
 });
 
 test("real TopUpNet mobile payment receives its signed callback", async ({ page }) => {

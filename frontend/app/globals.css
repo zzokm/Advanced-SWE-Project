@@ -1060,7 +1060,9 @@ h3 {
 .collapsed .support-nav-label { display: none; }
 .timeline { margin-top: 14px; }
 .timeline li { justify-content: flex-start; align-items: flex-start; position: relative; padding: 10px 0; }
-.timeline li + li::before { content: ""; position: absolute; left: 6px; top: -16px; height: 32px; width: 1px; background: var(--line); }
-.timeline-dot { position: relative; width: 13px; height: 13px; margin-top: 5px; border-radius: 50%; background: var(--thumb); flex: none; }
-.timeline li:last-child .timeline-dot { background: var(--text); }
 .timeline small { display: block; margin-top: 2px; }
+.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 34px; bottom: -7px; width: 1px; background: var(--line); }
+.timeline li .timeline-dot, .timeline li:last-child .timeline-dot { display: grid; place-items: center; width: 23px; height: 23px; margin: 0; background: var(--surface); color: var(--text); }
+.timeline li .timeline-dot.complete { background: #daf4e3; color: #156239; }
+.timeline li .timeline-dot.failed { background: #fce0df; color: #9d2525; }
+.timeline li .timeline-dot.returned { background: #e7e3fb; color: #55358c; }

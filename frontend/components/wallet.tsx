@@ -1450,7 +1450,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                               Previous
                             </Button>
                             <Button
-                              disabled={rows.length < 10 || historyLoading}
+                              disabled={rows.length < 10 || historyPage >= 9 || historyLoading}
                               onClick={() => setHistoryPage((i) => i + 1)}
                             >
                               Next

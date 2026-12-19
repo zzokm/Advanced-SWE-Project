@@ -83,7 +83,7 @@ class PreviewSeedServiceTest {
             assertThat(account.preview()).isTrue();
 
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p WHERE p.wallet_id = ? AND "
-                    + "(SELECT COUNT(*) FROM payment_state_transitions t WHERE t.payment_id = p.id) <> 4",
+                    + "(SELECT COUNT(*) FROM payment_state_transitions t WHERE t.payment_id = p.id) <> CASE WHEN p.state = 'REFUNDED' THEN 5 ELSE 4 END",
                     Integer.class, account.walletId())).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p JOIN notification_messages n "
                     + "ON n.payment_id = p.id AND n.customer_id = p.customer_id WHERE p.wallet_id = ? "
@@ -91,6 +91,14 @@ class PreviewSeedServiceTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments p JOIN biller_calls b "
                     + "ON b.payment_id = p.id AND b.reference = p.reference AND b.amount = p.bill_amount "
                     + "WHERE p.wallet_id = ?", Integer.class, account.walletId())).isEqualTo(11);
+
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification_messages WHERE customer_id = ? AND read_at IS NOT NULL",
+                    Integer.class, account.customerId())).isPositive();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entries l JOIN notification_messages n "
+                    + "ON n.event_id = l.id AND n.customer_id = ? WHERE l.wallet_id = ? AND l.entry_type = 'TOP_UP' "
+                    + "AND n.body LIKE CONCAT('%', l.correlation_id, '%')", Integer.class, account.customerId(), account.walletId())).isEqualTo(4);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE wallet_id = ? AND reference LIKE '%UNK%'",
+                    Integer.class, account.walletId())).isZero();
 
             Balances balances = walletService.getBalances(account.walletId());
             assertThat(balances.available()).isEqualByComparingTo(new BigDecimal("25793.75"));
