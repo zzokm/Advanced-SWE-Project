@@ -201,6 +201,14 @@ test("preview is isolated, theme persists, and the shell has no document scroll"
       return route.fulfill({ json: { items: [], unread: 0, hasMore: false } });
     if (path.endsWith("/preview/account"))
       return route.fulfill({ json: previewAccount });
+    if (path.endsWith(`/customers/${previewAccount.customerId}`))
+      return route.fulfill({
+        json: {
+          id: previewAccount.customerId,
+          walletId: previewAccount.walletId,
+          verificationLevel: previewAccount.verificationLevel,
+        },
+      });
     if (path.endsWith(`/wallets/${previewAccount.walletId}/balance`))
       return route.fulfill({
         json: { available: "25793.75", held: "1713.75" },

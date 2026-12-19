@@ -508,6 +508,18 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     ),
     [topUpAttempt, setTopUpAttempt] = useState<Attempt<TopUp> | null>(null);
   const [verificationSubmitted, setVerificationSubmitted] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<{
+    verificationLevel: string;
+    requestId: string | null;
+    status: string | null;
+    documentRef: string | null;
+    rejectionReason: string | null;
+    createdAt: string | null;
+    decidedAt: string | null;
+  } | null>(null);
+  const [verificationRefresh, setVerificationRefresh] = useState(0);
+  const seenNotificationIds = useRef<Set<string> | null>(null);
+  const lastCustomerId = useRef<string | null>(null);
   const lock = useRef(false),
     pane = useRef<HTMLElement>(null);
   const historyLoadedKey = useRef<string | null>(null);
@@ -642,13 +654,108 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   useEffect(() => {
     let active = true;
     const start = setTimeout(() => {
-    if (!activeAccount) { setUnread(0); return; }
-    api<{ unread: number }>("/workspace/inbox", undefined, undefined, preview)
-      .then(value => { if (active) setUnread(value.unread + (preview ? previewUnread() : 0)); })
-      .catch(() => { if (active) setUnread(0); });
+      if (!activeAccount) {
+        setUnread(0);
+        seenNotificationIds.current = null;
+        lastCustomerId.current = null;
+        return;
+      }
+      if (lastCustomerId.current !== activeAccount.customerId) {
+        seenNotificationIds.current = null;
+        lastCustomerId.current = activeAccount.customerId;
+      }
+      api<{ unread: number; items: { id: string; body: string }[] }>(
+        "/workspace/inbox?tab=unread&page=0",
+        undefined,
+        undefined,
+        preview,
+      )
+        .then((value) => {
+          if (!active) return;
+          const items = value.items ?? [];
+          if (seenNotificationIds.current === null) {
+            seenNotificationIds.current = new Set(items.map((item) => item.id));
+          } else {
+            for (const item of items) {
+              if (!seenNotificationIds.current.has(item.id)) {
+                seenNotificationIds.current.add(item.id);
+                toast.info(item.body);
+              }
+            }
+          }
+          setUnread(value.unread + (preview ? previewUnread() : 0));
+        })
+        .catch(() => {
+          if (active) setUnread(0);
+        });
     }, 0);
-    return () => { active = false; clearTimeout(start); };
+    return () => {
+      active = false;
+      clearTimeout(start);
+    };
   }, [activeAccount, preview, revision]);
+
+  useEffect(() => {
+    if (!activeAccount) return;
+    let active = true;
+    api<{ verificationLevel: string }>(`/customers/${activeAccount.customerId}`)
+      .then((profile) => {
+        if (!active || !profile?.verificationLevel) return;
+        if (profile.verificationLevel !== activeAccount.verificationLevel) {
+          const updated = { ...activeAccount, verificationLevel: profile.verificationLevel };
+          if (preview) {
+            setPreviewCustomer(updated);
+          } else {
+            setCustomer(updated);
+            localStorage.setItem("paylink-wallet", JSON.stringify(updated));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeAccount, preview, revision, page, verificationRefresh]);
+
+  useEffect(() => {
+    if (!activeAccount || page !== "Verification") return;
+    let active = true;
+    api<{
+      verificationLevel: string;
+      requestId: string | null;
+      status: string | null;
+      documentRef: string | null;
+      rejectionReason: string | null;
+      createdAt: string | null;
+      decidedAt: string | null;
+    }>(`/customers/${activeAccount.customerId}/verification-requests/latest`)
+      .then((latest) => {
+        if (!active) return;
+        setVerificationStatus(latest);
+        setVerificationSubmitted(latest.status === "PENDING");
+        if (latest.verificationLevel && latest.verificationLevel !== activeAccount.verificationLevel) {
+          const updated = { ...activeAccount, verificationLevel: latest.verificationLevel };
+          if (preview) setPreviewCustomer(updated);
+          else {
+            setCustomer(updated);
+            localStorage.setItem("paylink-wallet", JSON.stringify(updated));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeAccount, page, preview, revision, verificationRefresh]);
+
+  useEffect(() => {
+    if (!activeAccount) return;
+    const tick = () => {
+      if (document.visibilityState === "visible") setRevision((n) => n + 1);
+    };
+    const timer = window.setInterval(tick, 10000);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, [activeAccount]);
 
   useEffect(() => {
     if (page !== "Pay bill" || !activeAccount) return;
@@ -1050,6 +1157,8 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
           { documentRef },
         );
         setVerificationSubmitted(true);
+        setVerificationRefresh((n) => n + 1);
+        setRevision((n) => n + 1);
         setNotice("Verification request submitted.");
         toast.success("Verification request submitted for review.", { id: tid });
       } catch (e) {
@@ -1949,38 +2058,84 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       </div>
                     </div>
 
-                    {verificationSubmitted ? (
+                    {tierLabel === "VERIFIED" || verificationStatus?.status === "APPROVED" ? (
+                      <section className="state-card compact success">
+                        <div className="state-head">
+                          <span className="state-icon">
+                            <ShieldCheck size={20} />
+                          </span>
+                          <div className="state-title-wrap">
+                            <span className="status-badge">Verified</span>
+                            <h2>Your wallet is verified</h2>
+                            <p className="muted">
+                              Your daily payment limit is <strong>30,000.00 EGP</strong>.
+                              {verificationStatus?.documentRef && (
+                                <> Approved document reference: <strong>{verificationStatus.documentRef}</strong>.</>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="actions">
+                          <Button variant="primary" onClick={() => navigate("Wallet")}>
+                            Back to Wallet
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => setVerificationRefresh((n) => n + 1)}
+                          >
+                            <RefreshCw size={15} />
+                            Refresh status
+                          </Button>
+                        </div>
+                      </section>
+                    ) : verificationStatus?.status === "PENDING" || verificationSubmitted ? (
                       <section className="state-card compact success">
                         <div className="state-head">
                           <span className="state-icon">
                             <CheckCircle2 size={20} />
                           </span>
                           <div className="state-title-wrap">
-                            <span className="status-badge">Submitted</span>
+                            <span className="status-badge">Pending review</span>
                             <h2>Verification request received</h2>
                             <p className="muted">
-                              Your document reference has been queued for
-                              review. Limits update automatically upon approval.
+                              {verificationStatus?.documentRef ? (
+                                <>
+                                  Document reference <strong>{verificationStatus.documentRef}</strong> has been submitted and is waiting for review.
+                                </>
+                              ) : (
+                                "Your document reference has been queued for review. Limits update automatically upon approval."
+                              )}
                             </p>
                           </div>
                         </div>
                         <div className="actions">
                           <Button
                             variant="primary"
+                            onClick={() => setVerificationRefresh((n) => n + 1)}
+                          >
+                            <RefreshCw size={15} />
+                            Refresh status
+                          </Button>
+                          <Button
+                            variant="secondary"
                             onClick={() => navigate("Wallet")}
                           >
                             Back to Wallet
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() => setVerificationSubmitted(false)}
-                          >
-                            Submit another reference
                           </Button>
                         </div>
                       </section>
                     ) : (
                       <div className="form-card">
+                        {verificationStatus?.status === "REJECTED" && (
+                          <div className="feedback danger" role="alert">
+                            <AlertCircle size={18} />
+                            <span>
+                              Previous request ({verificationStatus.documentRef}) was rejected
+                              {verificationStatus.rejectionReason ? `: ${verificationStatus.rejectionReason}` : "."}
+                              {" "}You may submit a new document reference.
+                            </span>
+                          </div>
+                        )}
                         <form className="form in-card" onSubmit={verify}>
                           <Label htmlFor="document">Document reference</Label>
                           <Input
@@ -1992,6 +2147,14 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                           <div className="button-row">
                             <Button variant="primary" disabled={busy}>
                               {busy ? "Submitting…" : "Request verification"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => setVerificationRefresh((n) => n + 1)}
+                            >
+                              <RefreshCw size={15} />
+                              Refresh status
                             </Button>
                           </div>
                         </form>

@@ -55,6 +55,41 @@ public class VerificationService {
 
     public record Pending(UUID id, UUID customerId, String documentRef, java.time.Instant createdAt, String status) {}
 
+    public record LatestStatus(
+            String verificationLevel,
+            UUID requestId,
+            String status,
+            String documentRef,
+            String rejectionReason,
+            java.time.Instant createdAt,
+            java.time.Instant decidedAt) {}
+
+    @Transactional(readOnly = true)
+    public LatestStatus latestForCustomer(UUID customerId) {
+        CustomerEntity customer = findCustomer(customerId);
+        return requests.findFirstByCustomerIdOrderByCreatedAtDescIdDesc(customerId)
+                .map(
+                        r ->
+                                new LatestStatus(
+                                        customer.getVerificationLevel(),
+                                        r.getId(),
+                                        r.getStatus(),
+                                        r.getDocumentRef(),
+                                        r.getRejectionReason(),
+                                        r.getCreatedAt(),
+                                        r.getDecidedAt()))
+                .orElseGet(
+                        () ->
+                                new LatestStatus(
+                                        customer.getVerificationLevel(),
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null));
+    }
+
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Slice<Pending> pending(int page) {
         return requests.findByStatusOrderByCreatedAtAscIdAsc(VerificationRequestEntity.PENDING,

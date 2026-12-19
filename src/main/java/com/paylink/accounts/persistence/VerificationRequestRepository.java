@@ -12,4 +12,7 @@ public interface VerificationRequestRepository
 
     Optional<VerificationRequestEntity> findFirstByCustomerIdAndStatus(
             UUID customerId, String status);
+
+    Optional<VerificationRequestEntity> findFirstByCustomerIdOrderByCreatedAtDescIdDesc(
+            UUID customerId);
 }

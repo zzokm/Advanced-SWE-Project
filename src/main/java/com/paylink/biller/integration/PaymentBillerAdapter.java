@@ -90,6 +90,18 @@ public class PaymentBillerAdapter implements BillerGatewayPort, BillInquiryPort 
         BillerServiceDetails service = activeService(billerId, serviceId);
         Map<String, String> input = validatedInput(service, customerInput, customerReference);
         try {
+            if ("TOPUPNET".equalsIgnoreCase(service.billerCode()) && input.containsKey("amount")) {
+                BigDecimal requested = new BigDecimal(input.get("amount"));
+                if (requested.compareTo(service.minimumAmount()) < 0
+                        || requested.compareTo(service.maximumAmount()) > 0) {
+                    throw new BillerInputValidationException(
+                            "Amount must be between "
+                                    + service.minimumAmount().toPlainString()
+                                    + " EGP and "
+                                    + service.maximumAmount().toPlainString()
+                                    + " EGP.");
+                }
+            }
             BillerGateway.InquiryResult result = gateways.get(service.billerCode()).inquire(input);
             if (result == null || result.amount() == null || result.amount().scale() > 2
                     || result.amount().signum() <= 0
@@ -98,6 +110,8 @@ public class PaymentBillerAdapter implements BillerGatewayPort, BillInquiryPort 
                 return InquiryResult.failure("The biller returned an amount outside the configured service range.");
             }
             return InquiryResult.success(result.amount());
+        } catch (BillerInputValidationException exception) {
+            throw exception;
         } catch (BillerTimeoutException exception) {
             return InquiryResult.failure(exception.getMessage());
         } catch (BillerGatewayException exception) {
