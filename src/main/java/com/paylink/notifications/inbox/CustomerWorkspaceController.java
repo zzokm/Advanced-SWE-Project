@@ -56,7 +56,7 @@ public class CustomerWorkspaceController {
     public record Step(String state, OffsetDateTime at) {}
     public record Details(UUID paymentId, String reference, String biller, BigDecimal billAmount,
             BigDecimal feeAmount, BigDecimal totalAmount, String status, String failureCode,
-            String failureReason, String billerReference, OffsetDateTime createdAt, List<Step> history) {}
+            String failureReason, String billerReference, String accountLabel, OffsetDateTime createdAt, List<Step> history) {}
 
     @Operation(summary = "List the current customer notification inbox", description = "Returns 20 push messages per page and the total unread count.")
     @GetMapping("/workspace/inbox")
@@ -137,8 +137,28 @@ public class CustomerWorkspaceController {
         };
         return new Details(p.getId(), p.getReference(), catalog.findNameById(p.getBillerId()).orElse("Biller"),
                 p.getBillAmount(), p.getFeeAmount(), p.getTotalAmount(), p.getStatus().name(), code, reason, p.getBillerExternalRef(),
-                p.getCreatedAt(), history.stream()
+                paymentTarget(p), p.getCreatedAt(), history.stream()
                         .map(t -> new Step(t.getToState().name(), t.getOccurredAt())).toList());
+    }
+
+    private static String paymentTarget(Payment p) {
+        var input = p.getCustomerInput();
+        if (input != null && !input.isEmpty()) {
+            String meter = input.get("meterNumber");
+            if (meter != null && !meter.isBlank()) return "Meter " + meter.trim();
+            String account = input.get("accountNo");
+            if (account != null && !account.isBlank()) return "Account " + account.trim();
+            String mobile = input.get("mobileNumber");
+            if (mobile != null && !mobile.isBlank()) return "Mobile top-up " + mobile.trim();
+            for (var entry : input.entrySet()) {
+                if (!"amount".equalsIgnoreCase(entry.getKey())
+                        && entry.getValue() != null
+                        && !entry.getValue().isBlank()) {
+                    return entry.getValue().trim();
+                }
+            }
+        }
+        return null;
     }
 
     private static InboxItem item(NotificationMessageEntity message) {
