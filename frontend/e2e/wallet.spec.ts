@@ -524,7 +524,7 @@ test("activity details and customer inbox support read state and payment navigat
     }
     if (path.endsWith("/payments/" + paymentId)) return route.fulfill({ json: {
       paymentId, reference: "PAY-DETAIL", biller: "ElectroCo", billAmount: "350.00",
-      feeAmount: "2.50", totalAmount: "352.50", status: "COMPLETED",
+      feeAmount: "2.50", totalAmount: "352.50", status: "COMPLETED", accountLabel: "Meter 123456",
       createdAt: timestamp, history: [{ state: "COMPLETED", at: timestamp }],
     } });
     return route.fulfill({ status: 404, json: {} });
@@ -536,7 +536,7 @@ test("activity details and customer inbox support read state and payment navigat
     await page.getByRole("button", { name, exact: true }).click();
   };
   await navigate("Activity");
-  await page.getByRole("button", { name: "ElectroCo payment — PAY-DETAIL" }).click();
+  await page.getByRole("button", { name: "ElectroCo — Meter 123456" }).click();
   await expect(page.getByText("PAY-DETAIL")).toBeVisible();
   await page.getByLabel("Reason for full refund").fill("Duplicate");
   await page.getByRole("button", { name: "Request refund" }).click();

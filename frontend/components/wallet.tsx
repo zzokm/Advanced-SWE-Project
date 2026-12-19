@@ -225,6 +225,7 @@ type PaymentSummary = {
   reference: string;
   biller: string;
   status: string;
+  accountLabel?: string | null;
 };
 
 const ledgerPriority = (type: string) =>
@@ -263,18 +264,34 @@ function groupActivityRows(rows: Transaction[]): Transaction[] {
   return result;
 }
 
+const STATE_LIKE_REASONS = new Set([
+  "payment charged",
+  "funds held for payment",
+  "funds released",
+  "hold created",
+  "hold captured",
+  "hold released",
+]);
+
 function activityTitle(row: Transaction, detail?: PaymentSummary): string {
   if (row.type === "TOP_UP") return "Wallet top-up";
   if (row.type === "REFUND") {
-    return detail?.biller && detail?.reference
-      ? `Refund — ${detail.biller} (${detail.reference})`
-      : row.reason || "Refund of completed payment";
+    if (detail?.biller) {
+      return detail.accountLabel
+        ? `Refund · ${detail.biller} — ${detail.accountLabel}`
+        : `Refund · ${detail.biller}`;
+    }
+    return "Refund";
   }
-  if (row.paymentId && detail?.biller && detail?.reference) {
-    return `${detail.biller} payment — ${detail.reference}`;
+  if (row.paymentId && detail?.biller) {
+    return detail.accountLabel
+      ? `${detail.biller} — ${detail.accountLabel}`
+      : `${detail.biller} payment`;
   }
   if (row.paymentId) {
-    return row.reason || "Bill payment";
+    const clean = row.reason?.trim();
+    if (clean && !STATE_LIKE_REASONS.has(clean.toLowerCase())) return clean;
+    return "Bill payment";
   }
   return row.reason || row.type.toLowerCase().replaceAll("_", " ");
 }
