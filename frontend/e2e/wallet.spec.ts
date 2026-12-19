@@ -122,7 +122,7 @@ test("register, top up, pay, refresh status and revisit activity", async ({
   await page.getByRole("button", { name: "Refresh status" }).click();
   await expect(page.getByRole("heading", { name: "Completed" })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
   const mobileMenu = page.getByRole("button", { name: "Open navigation" });
   if (await mobileMenu.isVisible()) await mobileMenu.click();
   await page.getByRole("button", { name: "Activity", exact: true }).click();
@@ -163,6 +163,8 @@ test("lost payment response keeps the same idempotency key and body after reload
     page.getByRole("button", { name: "Retry payment" }),
   ).toBeVisible();
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
+  await page.locator(".balance").getByRole("button", { name: "Pay bill" }).click();
   await page.getByRole("button", { name: "Retry payment" }).click();
   await expect(page.getByText("PAY-TEST", { exact: true })).toBeVisible();
   expect(submissions).toHaveLength(2);

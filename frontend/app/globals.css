@@ -1066,3 +1066,6 @@ h3 {
 .timeline li .timeline-dot.complete { background: #daf4e3; color: #156239; }
 .timeline li .timeline-dot.failed { background: #fce0df; color: #9d2525; }
 .timeline li .timeline-dot.returned { background: #e7e3fb; color: #55358c; }
+
+.refund-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.support-record { background: var(--pane); padding: 16px; border-radius: 12px; }

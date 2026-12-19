@@ -32,7 +32,7 @@ function LoadState({ loading, error, retry }: { loading: boolean; error: string;
   );
 }
 
-export function PaymentDetails({ id, preview }: { id: string; preview: boolean }) {
+export function PaymentDetails({ id, preview, onRefund }: { id: string; preview: boolean; onRefund?: () => void }) {
   const [refund, setRefund] = useState<RefundView | null>(null);
   const [data, setData] = useState<Details | null>(null);
   const [error, setError] = useState("");
@@ -78,12 +78,12 @@ export function PaymentDetails({ id, preview }: { id: string; preview: boolean }
       })}</ol>
         : <p className="muted">No state history is available yet.</p>}
     </section>
-    {data.status === "COMPLETED" && <LiveRefundPanel paymentId={id} preview={preview} onStatus={setRefund} />}
+    {data.status === "COMPLETED" && <LiveRefundPanel paymentId={id} preview={preview} onStatus={setRefund} onRefund={onRefund} />}
   </div>;
 }
 
-export function CustomerInbox({ preview, onPayment, onUnread }: {
-  preview: boolean; onPayment: (id: string, refund?: boolean) => void; onUnread: (count: number) => void;
+export function CustomerInbox({ preview, onPayment, onTopUp, onUnread }: {
+  preview: boolean; onPayment: (id: string, refund?: boolean) => void; onUnread: (count: number) => void; onTopUp?: (id: string) => void;
 }) {
   const [data, setData] = useState<Inbox | null>(null);
   const [page, setPage] = useState(0);
@@ -136,6 +136,7 @@ export function CustomerInbox({ preview, onPayment, onUnread }: {
         <div><strong>{item.readAt ? "Read" : "Unread"}</strong><p>{item.body}</p><small className="muted">{date.format(new Date(item.createdAt))}</small></div>
         <div className="actions">
           <Button className="subtle-action-button" disabled={!!saving} onClick={() => void changeRead(item)}>{item.readAt ? "Mark unread" : "Mark read"}</Button>
+          {item.eventName === "wallet.topup" && onTopUp && <Button className="subtle-action-button" onClick={() => onTopUp(item.id)}>View top-up details <ChevronRight size={15} /></Button>}
           {item.paymentId && <Button className="subtle-action-button" onClick={() => onPayment(item.paymentId!, item.eventName?.startsWith("refund.") ?? false)}>{item.eventName?.startsWith("refund.") ? "View refund" : "View payment"} <ChevronRight size={15} /></Button>}
         </div>
       </li>)}</ul>}

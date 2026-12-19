@@ -53,6 +53,15 @@ public class VerificationService {
         return view(pending);
     }
 
+    public record Pending(UUID id, UUID customerId, String documentRef, java.time.Instant createdAt, String status) {}
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Slice<Pending> pending(int page) {
+        return requests.findByStatusOrderByCreatedAtAscIdAsc(VerificationRequestEntity.PENDING,
+                org.springframework.data.domain.PageRequest.of(Math.max(0, page), 20))
+                .map(r -> new Pending(r.getId(), r.getCustomerId(), r.getDocumentRef(), r.getCreatedAt(), r.getStatus()));
+    }
+
     /** Approving an already approved request changes nothing. */
     @Transactional
     public VerificationView approve(UUID requestId, String adminId) {

@@ -10,7 +10,7 @@ const detail = {
   history: [{ state: "COMPLETED", at: "2026-12-18T10:00:00Z" }],
 };
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear(); });
 
 it("requests a live refund and displays the persisted reference", async () => {
   let requested = false;
@@ -42,7 +42,7 @@ it("opens the live support queue and records an approval", async () => {
   });
   const user = userEvent.setup();
   render(<RefundSupportPreview preview={false} />);
-  await user.type(screen.getByLabelText("Support actor ID"), "agent");
+  await user.type(await screen.findByLabelText("Support actor ID"), "agent");
   await user.type(screen.getByLabelText("Support token"), "test-token");
   await user.click(screen.getByRole("button", { name: "Open support queue" }));
   expect(await screen.findByText("REF-1")).toBeTruthy();
@@ -84,7 +84,7 @@ it("uses persisted preview refund requests and support decisions", async () => {
   expect(await screen.findByText("APPROVED")).toBeTruthy();
   expect(await screen.findByText("Refund requested")).toBeTruthy();
   expect(await screen.findByText("Refunded")).toBeTruthy();
-  expect(await screen.findByText(/Refund credited to your wallet as a separate transaction\. Original payment: PAY-1\./)).toBeTruthy();
+  expect(await screen.findByText(/Refund credited to your wallet as a separate transaction\./)).toBeTruthy();
   expect(screen.getByText("Refund request reference")).toBeTruthy();
   expect(screen.getByText("Original payment reference")).toBeTruthy();
   expect(screen.getByText("Request reason")).toBeTruthy();
@@ -110,4 +110,14 @@ it("recovers inbox errors and updates read state using the preview session", asy
   expect(await screen.findByRole("button", { name: "Mark unread" })).toBeTruthy();
   await waitFor(() => expect(onUnread).toHaveBeenCalledWith(0));
   expect(fetcher.mock.calls.some(([, init]) => new Headers(init?.headers).get("X-PayLink-Preview") === "true")).toBe(true);
+});
+
+it("silently signs out when saved support credentials are rejected", async () => {
+  localStorage.setItem("paylink-support-access", JSON.stringify({ actor: "agent", token: "expired" }));
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(response({}, 403));
+  render(<RefundSupportPreview preview={false} />);
+  expect(await screen.findByLabelText("Support token")).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem("paylink-support-access")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
 });

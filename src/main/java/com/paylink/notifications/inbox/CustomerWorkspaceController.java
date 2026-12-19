@@ -7,6 +7,7 @@ import com.paylink.notifications.persistence.NotificationMessageRepository;
 import com.paylink.payment.domain.Payment;
 import com.paylink.payment.persistence.PaymentTransitionRepository;
 import com.paylink.payment.port.PaymentRepositoryPort;
+import com.paylink.support.refund.CompletedPaymentRefundRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
@@ -29,21 +30,23 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag(name = "Customer workspace")
 @SecurityScheme(name = "workspaceBearer", type = SecuritySchemeType.HTTP, scheme = "bearer")
 @SecurityRequirement(name = "workspaceBearer")
-@RequestMapping("/api/v1/workspace")
+@RequestMapping("/api/v1")
 public class CustomerWorkspaceController {
     private final WorkspaceSessions sessions;
     private final NotificationMessageRepository messages;
     private final PaymentRepositoryPort payments;
     private final PaymentTransitionRepository transitions;
     private final BillerCatalogService catalog;
+    private final CompletedPaymentRefundRepository refunds;
 
     public CustomerWorkspaceController(WorkspaceSessions sessions, NotificationMessageRepository messages,
-            PaymentRepositoryPort payments, PaymentTransitionRepository transitions, BillerCatalogService catalog) {
+            PaymentRepositoryPort payments, PaymentTransitionRepository transitions, BillerCatalogService catalog, CompletedPaymentRefundRepository refunds) {
         this.sessions = sessions;
         this.messages = messages;
         this.payments = payments;
         this.transitions = transitions;
         this.catalog = catalog;
+        this.refunds = refunds;
     }
 
     public record InboxItem(UUID id, UUID paymentId, String eventName, String body,
@@ -56,7 +59,7 @@ public class CustomerWorkspaceController {
             String failureReason, String billerReference, OffsetDateTime createdAt, List<Step> history) {}
 
     @Operation(summary = "List the current customer notification inbox", description = "Returns 20 push messages per page and the total unread count.")
-    @GetMapping("/inbox")
+    @GetMapping("/workspace/inbox")
     @Transactional(readOnly = true)
     public Inbox inbox(@RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(defaultValue = "0") int page,
@@ -77,7 +80,7 @@ public class CustomerWorkspaceController {
     public record ReadAllResult(int updated) {}
 
     @Operation(summary = "Mark all customer notifications read")
-    @PostMapping("/inbox/read-all")
+    @PostMapping("/workspace/inbox/read-all")
     @Transactional
     public ReadAllResult readAll(@RequestHeader(value = "Authorization", required = false) String authorization) {
         UUID customer = sessions.customer(authorization);
@@ -85,7 +88,7 @@ public class CustomerWorkspaceController {
     }
 
     @Operation(summary = "Set a customer notification read state")
-    @PostMapping("/inbox/{id}/read")
+    @PostMapping("/workspace/inbox/{id}/read")
     @Transactional
     public InboxItem read(@RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable UUID id, @Valid @RequestBody ReadState state) {
@@ -97,13 +100,27 @@ public class CustomerWorkspaceController {
     }
 
     @Operation(summary = "Get a customer payment breakdown and state history")
-    @GetMapping("/payments/{id}")
+    @GetMapping("/workspace/payments/{id}")
     @Transactional(readOnly = true)
     public Details payment(@RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable UUID id) {
         UUID customer = sessions.customer(authorization);
         Payment p = payments.findById(id).filter(value -> value.getCustomerId().equals(customer))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return details(id, p);
+    }
+
+    @com.paylink.config.RequiresRole({com.paylink.config.Role.SUPPORT, com.paylink.config.Role.ADMIN})
+    @GetMapping("/support/refunds/payments/{id}")
+    @Transactional(readOnly = true)
+    public Details supportPayment(@PathVariable UUID id) {
+        Payment payment = payments.findById(id)
+                .filter(value -> refunds.findByPaymentIdAndCustomerId(id, value.getCustomerId()).isPresent())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return details(id, payment);
+    }
+
+    private Details details(UUID id, Payment p) {
         var history = transitions.findByPaymentIdOrderByOccurredAtAsc(id);
         String code = p.getFailureCode();
         if (code == null && p.getStatus().name().equals("REJECTED")) {

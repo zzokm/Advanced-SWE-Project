@@ -16,7 +16,7 @@ Reasons are required and limited to 500 characters. A customer cannot request an
 
 ## Support access
 
-The frontend support queue is available from Refunds in the sidebar. Configure a strong, unique PAYLINK_SUPPORT_TOKEN in the frontend environment in Dokploy and redeploy. The operator enters the token and their actor ID to open the queue. The token remains in browser memory for that session. Leave the variable unset to disable access through the frontend.
+The frontend support queue is available from Refunds in the sidebar. Configure a strong, unique PAYLINK_SUPPORT_TOKEN in the frontend environment in Dokploy and redeploy. The operator enters the token and their actor ID to open the queue. The app stores the actor ID and token in browser local storage after successful access. Closing support access clears both. A failed automatic access check returns to the sign-in form and clears the saved credentials. Use a trusted browser profile. Leave the variable unset to disable access through the frontend.
 
 The frontend validates the token before forwarding the ADR-005 SUPPORT role and actor ID. The backend role check trusts these headers. Keep the backend on the private Compose network and restrict access to the frontend and support token. This shared-token arrangement is intended for the project demo; production requires individual authenticated identities and a trusted gateway. Never put tokens in source control or public environment variables.
 

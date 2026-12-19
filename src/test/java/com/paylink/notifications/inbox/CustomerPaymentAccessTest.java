@@ -25,7 +25,7 @@ class CustomerPaymentAccessTest {
         when(payment.getCustomerId()).thenReturn(UUID.randomUUID());
         when(payments.findById(paymentId)).thenReturn(Optional.of(payment));
         var controller = new CustomerWorkspaceController(sessions, mock(NotificationMessageRepository.class),
-                payments, mock(PaymentTransitionRepository.class), mock(BillerCatalogService.class));
+                payments, mock(PaymentTransitionRepository.class), mock(BillerCatalogService.class), mock(com.paylink.support.refund.CompletedPaymentRefundRepository.class));
         assertThatThrownBy(() -> controller.payment("Bearer token", paymentId))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> org.assertj.core.api.Assertions.assertThat(e.getStatusCode().value()).isEqualTo(404));
