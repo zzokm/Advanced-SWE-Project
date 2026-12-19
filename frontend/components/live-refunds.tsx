@@ -44,9 +44,17 @@ export function LiveRefundPanel({ paymentId, preview = false, onStatus }: { paym
     <div className="section-head"><h2>Refund request</h2>
       <Button aria-label="Refresh refund status" onClick={() => setRevision(n => n + 1)}><RefreshLabel /></Button></div>
     {loading ? <p role="status">Loading refund status…</p> : error ? <p role="alert">{error} <Button onClick={() => setRevision(n => n + 1)}>Retry</Button></p>
-      : refund ? <><strong>{refund.status}</strong><p>{refund.reference} · {money(refund.amount)}</p>
-        <p>{refund.decisionReason ?? refund.reason}</p>
-        {refund.status === "APPROVED" && <p className="feedback">Refund credited to your wallet as a separate transaction.</p>}
+      : refund ? <>
+        <dl className="detail-grid">
+          <div><dt>Refund request reference</dt><dd>{refund.reference}</dd></div>
+          <div><dt>Status</dt><dd>{refund.status}</dd></div>
+          <div><dt>Amount</dt><dd>{money(refund.amount)}</dd></div>
+          <div><dt>Original payment reference</dt><dd>{refund.paymentReference}</dd></div>
+          <div><dt>Request reason</dt><dd>{refund.reason}</dd></div>
+          {refund.decisionReason && <div><dt>{refund.status === "APPROVED" ? "Approval reason" : "Rejection reason"}</dt><dd>{refund.decisionReason}</dd></div>}
+          {refund.status === "APPROVED" && <div><dt>Refund transaction reference</dt><dd>{refund.reference}</dd></div>}
+        </dl>
+        {refund.status === "APPROVED" && <p className="feedback">Refund credited to your wallet as a separate transaction. Original payment: {refund.paymentReference}.</p>}
         {refund.decidedAt && <p className="muted">Decision recorded {new Date(refund.decidedAt).toLocaleString()}.</p>}</>
       : <form className="workspace-panels" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <label htmlFor="refund-reason">Reason for full refund</label>

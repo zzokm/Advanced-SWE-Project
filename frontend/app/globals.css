@@ -1062,7 +1062,7 @@ h3 {
 .timeline li { justify-content: flex-start; align-items: flex-start; position: relative; padding: 10px 0; }
 .timeline small { display: block; margin-top: 2px; }
 .timeline li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 34px; bottom: -7px; width: 1px; background: var(--line); }
-.timeline li .timeline-dot, .timeline li:last-child .timeline-dot { display: grid; place-items: center; width: 23px; height: 23px; margin: 0; background: var(--surface); color: var(--text); }
+.timeline li .timeline-dot, .timeline li:last-child .timeline-dot { display: grid; place-items: center; flex: 0 0 23px; width: 23px; height: 23px; margin: 0; border-radius: 50%; background: var(--hover); color: var(--text); }
 .timeline li .timeline-dot.complete { background: #daf4e3; color: #156239; }
 .timeline li .timeline-dot.failed { background: #fce0df; color: #9d2525; }
 .timeline li .timeline-dot.returned { background: #e7e3fb; color: #55358c; }
