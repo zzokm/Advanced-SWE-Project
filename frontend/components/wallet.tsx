@@ -56,7 +56,7 @@ import { Button, Input, Label, Overlay } from "./ui";
 import { LiveRefundDetails } from "./live-refunds";
 import { CustomerInbox, PaymentDetails, RefundSupportPreview, previewUnread } from "./customer-workspace";
 
-type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Refunds";
+type Page = "Wallet" | "Pay bill" | "Activity" | "Verification" | "Notifications" | "Payment details" | "Top-up details" | "Refunds";
 type ActivityFilter = "ALL" | "PAYMENT" | "TOP_UP" | "REFUND";
 type TopUp = {
   amount: string;
@@ -226,9 +226,11 @@ function ActivityList({
   onTopUp,
   filtered,
   onPayment,
+  onTopUpDetails,
 }: {
   rows: Transaction[];
   onPayment: (id: string, refund?: boolean) => void;
+  onTopUpDetails: (row: Transaction) => void;
   onPayBill?: () => void;
   onTopUp?: () => void;
   filtered?: boolean;
@@ -280,8 +282,8 @@ function ActivityList({
           const credit = row.direction === "CREDIT";
           const Icon = credit ? ArrowDownLeft : ArrowUpRight;
           return (
-            <tr key={row.id} className={row.paymentId ? "payment-row" : undefined}
-              onClick={row.paymentId ? () => onPayment(row.paymentId!, row.type === "REFUND") : undefined}>
+            <tr key={row.id} className={row.paymentId || row.type === "TOP_UP" ? "payment-row" : undefined}
+              onClick={row.paymentId ? () => onPayment(row.paymentId!, row.type === "REFUND") : row.type === "TOP_UP" ? () => onTopUpDetails(row) : undefined}>
               <td>
                 <div className="entry">
                   <span className={credit ? "glyph credit" : "glyph"}>
@@ -291,6 +293,10 @@ function ActivityList({
                     {row.paymentId ? (
                       <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onPayment(row.paymentId!, row.type === "REFUND"); }}>
                         {row.reason || "View payment"}
+                      </button>
+                    ) : row.type === "TOP_UP" ? (
+                      <button type="button" className="entry-link" onClick={(event) => { event.stopPropagation(); onTopUpDetails(row); }}>
+                        Wallet top-up
                       </button>
                     ) : (
                       <strong>{row.reason || row.type.toLowerCase().replaceAll("_", " ")}</strong>
@@ -465,6 +471,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     [page, setPage] = useState<Page>("Wallet"),
     [navHistory, setNavHistory] = useState<Page[]>([]);
   const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const [selectedTopUp, setSelectedTopUp] = useState<Transaction | null>(null);
   const [selectedLiveRefund, setSelectedLiveRefund] = useState(false);
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(initialCollapsed),
@@ -501,6 +508,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   const [verificationSubmitted, setVerificationSubmitted] = useState(false);
   const lock = useRef(false),
     pane = useRef<HTMLElement>(null);
+  const historyLoadedKey = useRef<string | null>(null);
 
   const activeAccount = preview ? previewCustomer : customer;
   const storagePrefix = preview ? "paylink-preview" : "paylink";
@@ -553,8 +561,10 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
   useEffect(() => {
     if (!activeAccount) return;
     let active = true;
+    const key = `${activeAccount.walletId}:${historyPage}`;
+    const firstLoad = historyLoadedKey.current !== key;
     const start = setTimeout(() => {
-      setHistoryLoading(true);
+      if (firstLoad) setHistoryLoading(true);
       setHistoryError("");
       Promise.all([
         api<Balance>(`/wallets/${activeAccount.walletId}/balance`),
@@ -566,6 +576,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
           if (active) {
             setBalance(nextBalance);
             setRows(activity);
+            historyLoadedKey.current = key;
           }
         })
         .catch((e) => {
@@ -580,6 +591,52 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
       clearTimeout(start);
     };
   }, [activeAccount, historyPage, revision]);
+
+  useEffect(() => {
+    if (!activeAccount) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") setRevision(n => n + 1);
+    };
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [activeAccount]);
+
+  useEffect(() => {
+    if (!activeAccount || !payment || !["INITIATED", "FUNDS_HELD", "SENT_TO_BILLER", "UNKNOWN"].includes(payment.status)) return;
+    let active = true;
+    let inFlight = false;
+    const paymentId = payment.paymentId;
+    const previousStatus = payment.status;
+    const key = `${storagePrefix}-result:${activeAccount.walletId}`;
+    const refreshPending = async () => {
+      if (!active || inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const updated = await api<Payment>(`/payments/${paymentId}`);
+        if (!active || updated.paymentId !== paymentId) return;
+        if (updated.status !== previousStatus) {
+          setPayment(updated);
+          sessionStorage.setItem(key, JSON.stringify(updated));
+          setRevision(n => n + 1);
+          if (updated.status === "COMPLETED") toast.success(`Payment ${updated.reference} completed.`);
+          else if (["FAILED", "REJECTED"].includes(updated.status)) toast.error(`Payment ${updated.reference} ${updated.status.toLowerCase()}.`);
+          else if (updated.status === "REFUNDED") toast.success(`Payment ${updated.reference} refunded.`);
+          else toast.info(`Payment ${updated.reference}: ${statusLabel(updated.status)}.`);
+        }
+      } catch {
+        // The next poll retries without interrupting the current screen.
+      } finally { inFlight = false; }
+    };
+    const timer = window.setInterval(() => { void refreshPending(); }, 5000);
+    window.addEventListener("focus", refreshPending);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", refreshPending); };
+  }, [activeAccount, payment, storagePrefix]);
 
   useEffect(() => {
     let active = true;
@@ -640,6 +697,11 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
     setSelectedLiveRefund(refund);
     setSelectedPayment(id);
     navigate("Payment details");
+  }
+
+  function openTopUp(row: Transaction) {
+    setSelectedTopUp(row);
+    navigate("Top-up details");
   }
 
   function hasSubState() {
@@ -1136,11 +1198,11 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                 PayLink
               </button>
               <ChevronRight size={14} className="crumb-sep" />
-              {page === "Payment details" ? (
+              {page === "Payment details" || page === "Top-up details" ? (
                 <>
                   <button type="button" className="crumb-link" onClick={() => navigate("Activity")}>Activity</button>
                   <ChevronRight size={14} className="crumb-sep" />
-                  <span className="crumb-current" aria-current="page">Payment details</span>
+                  <span className="crumb-current" aria-current="page">{page}</span>
                 </>
               ) : subCrumb ? (
                 <>
@@ -1202,6 +1264,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       ? "Review movements in your wallet."
                       : page === "Notifications" ? "Review payment updates and manage read status."
                         : page === "Payment details" ? "Review the payment breakdown and status history."
+                        : page === "Top-up details" ? "Review this wallet credit and its reference."
                         : page === "Refunds" ? "Review refund requests and decisions."
                         : "Request a wallet verification upgrade."}
               </p>
@@ -1421,6 +1484,7 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                       </div>
                     ) : (
                       <ActivityList
+                        onTopUpDetails={openTopUp}
                         onPayment={openPayment}
                         rows={
                           page === "Wallet"
@@ -1464,6 +1528,15 @@ export function WalletApp({ initialCollapsed = false }: { initialCollapsed?: boo
                 {page === "Payment details" && selectedPayment && selectedLiveRefund && <LiveRefundDetails preview={preview} paymentId={selectedPayment} onOriginal={() => openPayment(selectedPayment)} />}
                 {page === "Payment details" && selectedPayment && !selectedLiveRefund &&
                   <PaymentDetails key={selectedPayment} id={selectedPayment} preview={preview} />}
+                {page === "Top-up details" && selectedTopUp && <section className="state-card workspace-panels">
+                  <h2>Wallet top-up</h2>
+                  <dl className="detail-grid">
+                    <div><dt>Reference</dt><dd>{selectedTopUp.reference}</dd></div>
+                    <div><dt>Status</dt><dd>Completed</dd></div>
+                    <div><dt>Amount credited</dt><dd>{money(selectedTopUp.amount)}</dd></div>
+                    <div><dt>Date</dt><dd>{date.format(new Date(selectedTopUp.createdAt))}</dd></div>
+                  </dl>
+                </section>}
                 {page === "Notifications" &&
                   <CustomerInbox preview={preview} onPayment={openPayment} onUnread={setUnread} />}
                 {page === "Refunds" && <RefundSupportPreview preview={preview} />}

@@ -40,6 +40,7 @@ public class WalletHistoryService {
                                         e.getAmount(),
                                         e.getPaymentId(),
                                         e.getReason(),
+                                        e.getCorrelationId(),
                                         e.getCreatedAt()))
                 .toList();
     }

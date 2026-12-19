@@ -11,6 +11,7 @@ export type Transaction = {
   amount: string;
   paymentId: string | null;
   reason: string | null;
+  reference: string;
   createdAt: string;
 };
 export type Field = { name: string; label: string; required: boolean };

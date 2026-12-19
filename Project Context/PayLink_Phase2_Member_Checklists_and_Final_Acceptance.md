@@ -2,7 +2,7 @@
 
 This is the member-by-member working checklist. It repeats the stable task IDs so members can use them in issues, pull requests and reports. The [canonical task register](PayLink_Phase2_Task_Register_and_Dependency_Map.md) contains full deliverable definitions and is the only dependency map. This checklist keeps the detailed member task text and statuses; blocker relationships live only in the register.
 
-**Status snapshot:** 2026-12-18 (Africa/Cairo). Based on main at 552379b (PR #57 merged). Live refund requests, support decisions, wallet credit and customer notifications are implemented on the current branch and await review and merge. [CI passed](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50391443393) on ac4eca1. See the register for task-level evidence.
+**Status snapshot:** 2026-12-19 (Africa/Cairo). Checked `origin/main` at `636b239`: PRs #58, #59 and #60 are merged. This branch adds payment-history marker and refund-detail presentation fixes; they remain unmerged pending CI. The task register is the dependency source.
 
 ## Keeping this checklist current
 
@@ -116,9 +116,9 @@ Owns notifications, reconciliation, audit, support/admin endpoints, config and b
 
 ## Yehia — frontend and biller follow-up
 
-- [~] **UY-REF-01 — Support refund review and approval API (FR-27).** The current branch implements authorized review, approval and rejection, audits decisions and calls the idempotent wallet credit. Integration tests cover duplicate approvals, rejection and unauthorized access. Awaiting review and merge. See the register. [PR #58](https://github.com/zzokm/Advanced-SWE-Project/pull/58).
+- [x] **UY-REF-01 — Support refund review and approval API (FR-27).** Authorized review, approval and rejection, audited decisions and idempotent wallet credit merged in [PR #58](https://github.com/zzokm/Advanced-SWE-Project/pull/58). See the register for remaining delivery dependencies.
 
-- [~] **UY-FE-02 — Frontend follow-up.** Activity payment rows open a responsive detail view with reference, biller, amounts, date, state, safe reason and state history. Back navigation and breadcrumbs remain available. Preview refunds support duplicate prevention and simulated support decisions with Sonner feedback. The current branch connects live requests, status, support decisions and linked refund details; awaiting review and merge. [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) is merged on `main`; see UY-FE-02 in the register for verification and remaining work. [PR #58](https://github.com/zzokm/Advanced-SWE-Project/pull/58).
+- [x] **UY-FE-02 — Frontend follow-up.** Activity payment details, state history, linked refund details and live requests and decisions merged in [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) and [PR #58](https://github.com/zzokm/Advanced-SWE-Project/pull/58). Preview references and persisted refunds merged in [PR #59](https://github.com/zzokm/Advanced-SWE-Project/pull/59). This branch improves timeline markers and refund fields, adds top-up details with ledger references, refreshes wallet Activity automatically and polls held payments for a global outcome toast; awaiting review and CI. See the register for dependencies.
 - [x] **UY-NOT-01 — Customer notification inbox.** [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) adds sidebar navigation, unread count, paginated customer-scoped messages, persistent read/unread actions, payment links and loading, empty and retry states. Session-protected API and browser/component tests are included and merged on `main`; [main CI #50200859325](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50200859325) is recorded as passing. See UY-NOT-01 in the register.
 
 ## Scope and discussion items
@@ -182,10 +182,10 @@ The delivery is acceptable only when every mandatory checkbox above has evidence
 
 Preview reseeding cleanup and accounting isolation are merged in [PR #52](https://github.com/zzokm/Advanced-SWE-Project/pull/52). Dokploy deploys main; authenticated homepage, biller catalog and preview account returned HTTP 200. Regression and stack checks passed on the PR. See the [deployment runbook](../docs/operations/dokploy-deployment.md).
 
-## Customer workspace follow-up (local branch)
+## Customer workspace follow-up
 
 Main includes [PR #54](https://github.com/zzokm/Advanced-SWE-Project/pull/54) and [PR #55](https://github.com/zzokm/Advanced-SWE-Project/pull/55) at `55fd2ff`; the tracker records [main CI #50200859325](https://github.com/zzokm/Advanced-SWE-Project/actions/runs/50200859325) as passing for the customer-workspace state. New/Read inbox tabs, customer-scoped mark-all, payment status refresh, revised timeline, separate preview refund references/activity/notices and seeded histories are merged on `main`. No fresh CI number is recorded for the final `55fd2ff` merge.
 
-The current branch connects live refund execution under J-REF-01 and UY-REF-01 using the merged R-REF-01 wallet credit. Review, merge and deployment verification remain pending. Preview data remains isolated in browser session storage.
+Live refund execution under J-REF-01 and UY-REF-01 merged in [PR #58](https://github.com/zzokm/Advanced-SWE-Project/pull/58). Preview refunds are persisted in the database after [PR #59](https://github.com/zzokm/Advanced-SWE-Project/pull/59). Deployment verification remains separate.
 
-Local follow-up for UY-FE-02 and UY-NOT-01 adds traceable preview notices, a 100-entry Activity window and refund events in the payment timeline. Pending review.
+Traceable preview notices, a 100-entry Activity window and refund events in the payment timeline merged in [PR #59](https://github.com/zzokm/Advanced-SWE-Project/pull/59). Live transaction notifications and browser coverage merged in [PR #60](https://github.com/zzokm/Advanced-SWE-Project/pull/60). The marker and refund field polish in this branch remains unmerged.

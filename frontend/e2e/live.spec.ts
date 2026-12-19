@@ -36,9 +36,11 @@ test("real Compose journey through ElectroCo on desktop and phone", async ({
     await page.getByRole("button", { name, exact: true }).click();
   };
   await navigate("Activity");
-  const topUp = page.getByText(/^Wallet top-up \(/);
+  const topUp = page.getByRole("button", { name: "Wallet top-up" });
   await expect(topUp).toBeVisible();
-  const reference = (await topUp.textContent())?.match(/\(([^)]+)\)/)?.[1];
+  await topUp.click();
+  await expect(page.getByRole("heading", { name: "Top-up details" })).toBeVisible();
+  const reference = await page.locator(".detail-grid dd").first().textContent();
   expect(reference).toBeTruthy();
   await navigate("Notifications");
   await expect(page.getByText("Wallet top-up " + reference + " received: 500.00 EGP.")).toBeVisible();
